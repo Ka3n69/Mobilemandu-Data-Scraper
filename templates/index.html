@@ -1,0 +1,1098 @@
+{% raw %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobilemandu Data Scraper by Shubham Sharma</title>
+<style>
+:root {
+  --ink: #16213a; --ink-2: #4b556b; --paper: #f3f4f7; --panel: #ffffff; --line: #dde1e9; --track: #e6e9ef;
+  --green: #12793c; --green-bg: #e3f3e8; --red: #c42b2b; --red-bg: #fbe5e3; --amber: #8a5d00; --amber-bg: #fdf1d4;
+  --accent: #16213a; --accent-text: #ffffff; --focus: #2f6fed;
+  --c-ours: #16213a; --c-hukut: #0f8f83; --c-daraz: #d98f00; --c-gbn: #7a4cc9;
+  --head: "Bahnschrift", "Segoe UI Semibold", "Arial Narrow", system-ui, sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e8ecf5; --ink-2: #a2acc0; --paper: #0f1522; --panel: #171f31; --line: #2a3550; --track: #26304a;
+    --green: #5dd08a; --green-bg: #12301f; --red: #ff8c85; --red-bg: #3a1a1c; --amber: #f2c46a; --amber-bg: #34290f;
+    --accent: #e8ecf5; --accent-text: #0f1522; --focus: #7fa8ff;
+    --c-ours: #e8ecf5; --c-hukut: #4fd1c5; --c-daraz: #f2b84b; --c-gbn: #b79cff;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; font: 14px/1.45 var(--body); color: var(--ink); background: var(--paper); min-height: 100vh; }
+h1, h2, h3 { font-family: var(--head); margin: 0; font-weight: 600; letter-spacing: .01em; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* ---- top bar ---- */
+.top { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 12px 24px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+.top h1 { font-size: 21px; }
+.top h1 small { font: 400 13px var(--body); color: var(--ink-2); margin-left: 6px; letter-spacing: 0; }
+.top p { margin: 0; color: var(--ink-2); font-size: 13px; }
+.views { display: flex; gap: 4px; margin-left: 12px; }
+.view { border: 0; background: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.view:hover { background: var(--paper); }
+.view.on { background: var(--ink); color: var(--paper); }
+.sites { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line);
+  border-radius: 999px; font-size: 13px; color: var(--ink-2); }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--track); display: inline-block; }
+.chip.ok i { background: var(--green); } .chip.bad i { background: var(--red); }
+.chip.ok { color: var(--ink); } .chip.bad { color: var(--red); }
+
+/* ---- layout ---- */
+.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: calc(100vh - 58px); }
+.layout.collapsed { grid-template-columns: minmax(0, 1fr); }
+.layout.collapsed .side { display: none; }
+.side { background: var(--panel); border-right: 1px solid var(--line); padding: 4px 20px 24px; }
+.side section { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.side section:last-child { border-bottom: 0; }
+.side h2 { font-size: 16px; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--ink); color: var(--paper); font-size: 12px; }
+.hint { color: var(--ink-2); font-size: 13px; margin: 4px 0 0; }
+.err { color: var(--red); font-size: 13px; margin: 8px 0 0; }
+
+.btn { display: inline-block; text-decoration: none; text-align: center; border: 1px solid var(--line); background: var(--panel);
+  border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--ink-2); }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.btn.danger { border-color: var(--red); color: var(--red); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn.wide { width: 100%; padding: 10px 12px; }
+.file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.file input[type=file] { display: none; }
+.filename { font-size: 13px; color: var(--ink-2); word-break: break-all; }
+
+.cats { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 0; margin: 8px 0; }
+.cats label { display: flex; align-items: center; gap: 8px; padding: 3px 10px; cursor: pointer; }
+.cats label:hover { background: var(--paper); }
+.cats .n { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 13px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#siteChoice label { white-space: nowrap; }
+.opt { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; }
+.opt input { margin-top: 3px; }
+.opt small { display: block; color: var(--ink-2); }
+.num-in { width: 70px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.progress { margin-top: 12px; }
+.bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--ink); width: 0; transition: width .4s ease; }
+.progress p { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+details { margin-top: 8px; } summary { cursor: pointer; color: var(--ink-2); }
+details ul { list-style: none; padding: 0; margin: 8px 0 0; }
+details li { padding: 3px 0; font-size: 13px; }
+
+/* ---- results ---- */
+.results { padding: 14px 24px 40px; min-width: 0; }
+.meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.meta p { margin: 0; color: var(--ink-2); flex: 1 1 200px; }
+.warn { background: var(--amber-bg); color: var(--amber); padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tab { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 10px 14px; cursor: pointer;
+  color: var(--ink-2); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--ink); }
+.tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.tab b { font: 600 13px var(--body); font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 999px; background: var(--track); color: var(--ink); }
+.dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.dot.green { background: var(--green); } .dot.red { background: var(--red); } .dot.amber { background: var(--amber); } .dot.grey { background: var(--ink-2); }
+
+.filters, .rules { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.filters input[type=search], .filters select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.filters input[type=search] { flex: 1 1 220px; max-width: 340px; }
+.rules { color: var(--ink-2); padding: 8px 12px; border: 1px dashed var(--line); border-radius: 6px; }
+.rules input { width: 58px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); text-align: right; }
+.rules label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sep { width: 1px; align-self: stretch; background: var(--line); }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 12px; text-align: left; vertical-align: middle; }
+thead th { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); font-weight: 600;
+  color: var(--ink-2); white-space: nowrap; cursor: pointer; user-select: none; }
+thead th.nosort { cursor: default; }
+tbody td { border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.title { max-width: 420px; }
+.title small { display: block; color: var(--ink-2); }
+.title a { text-decoration: none; } .title a:hover { text-decoration: underline; }
+tr.green td { background: var(--green-bg); } tr.red td { background: var(--red-bg); }
+tr.green td:first-child { box-shadow: inset 4px 0 var(--green); } tr.red td:first-child { box-shadow: inset 4px 0 var(--red); }
+td a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+td.low a, td.low { font-weight: 700; }
+td.bad a { color: var(--ink-2); }
+.warnmark { color: var(--red); cursor: help; }
+.errcell { color: var(--amber); cursor: help; white-space: nowrap; }
+.warn.bad { background: var(--red-bg, #fdecec); color: var(--red); }
+.okmark { color: var(--green); cursor: help; }
+.mini { display: block; margin: 2px 0 0 auto; border: 0; background: none; padding: 0; font-size: 12px; color: var(--ink-2);
+  text-decoration: underline; cursor: pointer; opacity: 0; }
+tr:hover .mini, .mini:focus-visible, .mini.keep { opacity: 1; }
+.gapcell { min-width: 190px; }
+.gap { display: flex; align-items: center; gap: 10px; }
+.gapbar { position: relative; width: 100px; height: 10px; background: var(--track); border-radius: 2px; flex: none; }
+.gapbar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink-2); }
+.gapbar i { position: absolute; top: 0; bottom: 0; }
+.gapbar i.pos { left: 50%; background: var(--red); } .gapbar i.neg { right: 50%; background: var(--green); } .gapbar i.mid { left: 50%; background: var(--amber); }
+.gap b { font-variant-numeric: tabular-nums; min-width: 52px; }
+.gapcell small { color: var(--ink-2); display: block; }
+.nf { color: var(--ink-2); font-weight: 600; }
+.empty { padding: 56px 20px; text-align: center; color: var(--ink-2); }
+.empty h2 { color: var(--ink); font-size: 18px; margin-bottom: 6px; }
+.pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 10px; color: var(--ink-2); }
+footer { color: var(--ink-2); font-size: 12px; margin-top: 10px; }
+
+/* ---- v2: site status, open buttons, small price notes, health ---- */
+.sitebar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.sitest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 12px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--panel); font-size: 13px; }
+.sitest b { font-weight: 600; }
+.sitest .st { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sitest.cool { border-color: var(--amber); background: var(--amber-bg); } .sitest.cool .st { color: var(--amber); }
+.sitest.bad { border-color: var(--red); background: var(--red-bg); } .sitest.bad .st { color: var(--red); }
+.sitest .clock { font: 600 15px var(--head); font-variant-numeric: tabular-nums; }
+td small.sub { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; white-space: nowrap; }
+td small.sub s { opacity: .8; }
+.tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--track); color: var(--ink-2); font-weight: 400; }
+.tag.oos { background: var(--amber-bg); color: var(--amber); }
+.opens { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+.opens a { font-size: 11px; line-height: 16px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; white-space: nowrap; }
+.opens a:hover { border-color: var(--ink-2); }
+.opens a::after { content: " ↗"; opacity: .6; }
+.opens a.o-ours { border-color: var(--c-ours); } .opens a.o-hukut { border-color: var(--c-hukut); color: var(--c-hukut); }
+.opens a.o-daraz { border-color: var(--c-daraz); color: var(--c-daraz); } .opens a.o-gbn { border-color: var(--c-gbn); color: var(--c-gbn); }
+.source { display: grid; gap: 8px; }
+.or { color: var(--ink-2); font-size: 12px; text-align: center; }
+.health h3 { font-size: 16px; margin: 18px 0 8px; }
+.health .intro { color: var(--ink-2); max-width: 75ch; margin: 0 0 12px; }
+.hgroup { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); margin-bottom: 12px; }
+.hgroup h4 { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 600 15px var(--head); display: flex; gap: 10px; align-items: center; }
+.hitem { display: grid; grid-template-columns: 26px minmax(160px, 240px) 1fr; gap: 4px 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.hitem:last-child { border-bottom: 0; }
+.hitem .ic { font-weight: 700; }
+.hitem.ok .ic { color: var(--green); } .hitem.warn .ic { color: var(--amber); } .hitem.fail .ic { color: var(--red); }
+.hitem.fail { background: var(--red-bg); } .hitem.warn { background: var(--amber-bg); }
+.hitem .fix { grid-column: 3; color: var(--ink-2); font-size: 13px; }
+.badge { font: 600 12px var(--body); padding: 1px 8px; border-radius: 999px; }
+.badge.ok { background: var(--green-bg); color: var(--green); } .badge.warn { background: var(--amber-bg); color: var(--amber); } .badge.fail { background: var(--red-bg); color: var(--red); }
+@media (max-width: 700px) { .hitem { grid-template-columns: 26px 1fr; } .hitem .det, .hitem .fix { grid-column: 2; } }
+
+/* ---- charts ---- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; margin: 0 0 18px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.kpis div { padding: 12px 16px; border-right: 1px solid var(--line); }
+.kpis div:last-child { border-right: 0; }
+.kpis dt { color: var(--ink-2); font-size: 13px; }
+.kpis dd { margin: 2px 0 0; font: 600 24px/1.2 var(--head); font-variant-numeric: tabular-nums; }
+.kpis dd.g { color: var(--green); } .kpis dd.r { color: var(--red); }
+.chart { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px 12px; margin-bottom: 16px; min-width: 0; }
+.chart h3 { font-size: 16px; }
+.chart .how { margin: 2px 0 10px; color: var(--ink-2); font-size: 13px; max-width: 70ch; }
+.chart .ctl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 6px 0 8px; }
+.chart select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.chartgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.chartgrid .chart { margin-bottom: 0; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin: 4px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 14px; height: 14px; }
+svg.ch { width: 100%; height: auto; display: block; }
+svg.ch text { font-family: var(--body); font-size: 12px; fill: var(--ink-2); }
+svg.ch text.axis { font-size: 11px; }
+svg.ch text.lab { fill: var(--ink); }
+svg.ch .grid { stroke: var(--line); stroke-width: 1; }
+svg.ch .ref { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+svg.ch .link { stroke: var(--ink-2); stroke-width: 3; opacity: .3; stroke-linecap: round; }
+.f-ours { fill: var(--c-ours); } .f-hukut { fill: var(--c-hukut); } .f-daraz { fill: var(--c-daraz); } .f-gbn { fill: var(--c-gbn); }
+.f-green { fill: var(--green); } .f-red { fill: var(--red); } .f-amber { fill: var(--amber); } .f-grey { fill: var(--ink-2); }
+svg.ch circle.pt { fill-opacity: .72; }
+svg.ch [data-tip] { cursor: default; }
+svg.ch [data-tip]:hover { stroke: var(--ink); stroke-width: 2; }
+.note { color: var(--ink-2); font-size: 12px; margin: 6px 0 0; }
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--paper); padding: 6px 10px;
+  border-radius: 6px; font-size: 12px; max-width: 320px; white-space: pre-line; }
+
+
+/* ---- chart slider ---- */
+.carousel { position: relative; }
+.slide { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px 72px 18px; min-width: 0;
+  animation: slidein .28s ease; }
+.slide[hidden] { display: none; }
+.slide h3 { font-size: 18px; }
+.chartbox { max-width: 720px; margin: 0 auto; } .chartbox.wide { max-width: 1000px; } .chartbox.narrow { max-width: 560px; }
+.ctl select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+@keyframes slidein { from { opacity: 0; transform: translateX(var(--dir, 24px)); } to { opacity: 1; transform: none; } }
+.nav { position: absolute; top: calc(50% + 18px); transform: translateY(-50%); width: 42px; height: 42px; border-radius: 50%; z-index: 2;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 26px; line-height: 1; cursor: pointer; padding: 0 0 3px; }
+.nav:hover { border-color: var(--ink); }
+.nav.prev { left: 14px; } .nav.next { right: 14px; }
+.nav[disabled] { opacity: .3; pointer-events: none; }
+.dots { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 12px; }
+.dotb { width: 9px; height: 9px; border-radius: 5px; border: 0; background: var(--line); cursor: pointer; padding: 0; transition: width .2s ease, background .2s ease; }
+.dotb:hover { background: var(--ink-2); }
+.dotb.on { width: 24px; background: var(--ink); }
+.dots .count { margin-left: 10px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .slide { padding: 14px 14px 56px; } .nav { top: auto; bottom: 8px; transform: none; } .nav.prev { left: 14px; } .nav.next { right: 14px; } }
+@media (prefers-reduced-motion: reduce) { .slide { animation: none; } .dotb { transition: none; } }
+
+@media (max-width: 960px) {
+  .layout, .layout.collapsed { grid-template-columns: 1fr; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .results, .top { padding-left: 14px; padding-right: 14px; }
+  .chartgrid { grid-template-columns: 1fr; }
+  .sites { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Mobilemandu Data Scraper <small>by Shubham Sharma</small></h1>
+    <p id="subtitle">Compare our prices with other Nepali online shops</p>
+  </div>
+  <nav class="views" aria-label="Views">
+    <button class="view on" id="navProducts" type="button" data-v="products" aria-pressed="true">Products</button>
+    <button class="view" id="navCharts" type="button" data-v="charts" aria-pressed="false">Charts</button>
+    <button class="view" id="navHealth" type="button" data-v="health" aria-pressed="false">Health <span id="healthBadge"></span></button>
+  </nav>
+  <div class="sites" id="sites" aria-live="polite">
+    <span class="chip" data-site="Hukut"><i></i>Hukut</span>
+    <span class="chip" data-site="Daraz"><i></i>Daraz</span>
+    <span class="chip" data-site="GBN Store"><i></i>GBN Store</span>
+    <button class="btn small" id="testSites" type="button">Test connection</button>
+  </div>
+</header>
+
+<main class="layout" id="layout">
+  <aside class="side" aria-label="Set up a check">
+    <section>
+      <h2><span class="step">1</span>Product list</h2>
+      <div class="source">
+        <button class="btn primary" id="loadSite" type="button">Load from mobilemandu.com</button>
+        <div class="or">or</div>
+        <div class="file">
+          <label class="btn" for="csv" id="csvBtn" tabindex="0">Upload a CSV export</label>
+          <input type="file" id="csv" accept=".csv,text/csv">
+        </div>
+      </div>
+      <div class="progress" id="loadProgress" hidden aria-live="polite"><div class="bar"><span id="loadFill"></span></div><p id="loadText"></p></div>
+      <p class="filename" id="csvName">No product list yet</p>
+      <p class="hint" id="csvHint">Load the live list from our website (about 2 to 3 minutes), or upload the product export from the admin.</p>
+      <p class="hint" id="probHint" hidden></p>
+      <p class="err" id="csvErr" role="alert" hidden></p>
+    </section>
+    <section>
+      <h2><span class="step">2</span>What to check</h2>
+      <div class="row">
+        <button class="btn small" type="button" id="catAll">Select all</button>
+        <button class="btn small" type="button" id="catNone">Clear</button>
+        <button class="btn small" type="button" id="catSuggested">Suggested</button>
+      </div>
+      <div class="cats" id="cats" role="group" aria-label="Categories"><p class="hint" style="padding:6px 10px">Categories appear after the product list is loaded.</p></div>
+      <div class="row" id="siteChoice">
+        <span class="hint" style="margin:0">Check on</span>
+        <label><input type="checkbox" value="Hukut" checked> Hukut</label>
+        <label><input type="checkbox" value="Daraz" checked> Daraz</label>
+        <label><input type="checkbox" value="GBN Store" checked> GBN Store</label>
+      </div>
+      <label class="opt"><input type="checkbox" id="incl"><span>Include out-of-stock and unpublished products</span></label>
+      <label class="opt"><input type="checkbox" id="force"><span>Check everything again<small>Otherwise results from the last 12 hours are reused.</small></span></label>
+      <label class="opt"><span>Only the first <input class="num-in" id="limit" type="number" min="1" placeholder="all"> products (quick test)</span></label>
+      <details id="adv"><summary>Daraz speed and cooldown</summary>
+        <label class="opt"><span>One Daraz search every <input class="num-in" id="darazPace" type="number" min="3" step="1" value="6"> seconds<small>Slower is safer. Daraz shows a captcha when it gets too many searches.</small></span></label>
+        <label class="opt"><span>When a site blocks us, wait <input class="num-in" id="cooldown" type="number" min="5" max="120" step="5" value="20"> minutes, then try again</span></label>
+      </details>
+    </section>
+    <section>
+      <h2><span class="step">3</span>Run</h2>
+      <button class="btn primary wide" id="run" type="button">Run check</button>
+      <button class="btn danger wide" id="stop" type="button" hidden style="margin-top:8px">Stop</button>
+      <p class="hint" id="estimate"></p>
+      <p class="err" id="runErr" role="alert" hidden></p>
+      <div class="progress" id="progress" hidden aria-live="polite">
+        <div class="bar"><span id="barFill"></span></div>
+        <p id="progressText"></p>
+      </div>
+      <details id="pastWrap" hidden><summary id="pastSummary">Past reports</summary><ul id="past"></ul></details>
+    </section>
+  </aside>
+
+  <section class="results" aria-label="Results">
+    <div class="meta">
+      <button class="btn small" id="toggleSide" type="button" aria-expanded="true">Hide setup</button>
+      <p id="metaText">No results yet.</p>
+      <a class="btn" id="dl" href="#" aria-disabled="true">Download Excel</a>
+    </div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="warn" id="siteWarn" hidden></div>
+    <div class="warn bad" id="runWarn" hidden></div>
+    <div class="sitebar" id="sitebar" hidden aria-live="polite"></div>
+
+    <!-- ===== Products view ===== -->
+    <div id="viewProducts">
+      <div class="tabs" role="group" aria-label="Show products">
+        <button class="tab on" type="button" data-f="all"><span>All products</span><b id="nAll">0</b></button>
+        <button class="tab" type="button" data-f="cheaper"><i class="dot green"></i><span>We are cheaper</span><b id="nCheaper">0</b></button>
+        <button class="tab" type="button" data-f="close"><i class="dot amber"></i><span>Within the limit</span><b id="nClose">0</b></button>
+        <button class="tab" type="button" data-f="pricier"><i class="dot red"></i><span>Much pricier</span><b id="nPricier">0</b></button>
+        <button class="tab" type="button" data-f="notfound"><i class="dot grey"></i><span>Not found</span><b id="nNot">0</b></button>
+      </div>
+      <div class="filters">
+        <input type="search" id="q" placeholder="Search product, brand or category" aria-label="Search results">
+        <select id="fCat" aria-label="Category"><option value="">All categories</option></select>
+        <select id="fBrand" aria-label="Brand"><option value="">All brands</option></select>
+        <label class="opt" style="margin:0"><input type="checkbox" id="fIgn"><span id="fIgnText">Only rows with ignored prices</span></label>
+        <button class="btn small" type="button" id="clearF">Clear filters</button>
+      </div>
+      <div class="rules">
+        <label>Red when more than <input id="thr" type="number" min="0" step="0.5" value="5"> % above the lowest price</label>
+        <span class="sep"></span>
+        <label title="Competitor prices outside this range are treated as wrong matches and ignored.">Ignore competitor prices below <input id="minPct" type="number" min="0" step="5" value="50"> % or above <input id="maxPct" type="number" min="0" step="10" value="200"> % of our price</label>
+      </div>
+      <div class="tablewrap" id="tableWrap"></div>
+      <div class="pager" id="pager"></div>
+      <footer id="foot"></footer>
+    </div>
+
+    <!-- ===== Charts view ===== -->
+    <div id="viewCharts" hidden>
+      <div class="filters">
+        <select id="cCat" aria-label="Category"><option value="">All categories</option></select>
+        <select id="cBrand" aria-label="Brand"><option value="">All brands</option></select>
+        <span class="hint" id="chartNote"></span>
+      </div>
+      <dl class="kpis" id="kpis"></dl>
+
+      <div class="carousel" id="carousel" role="region" aria-roledescription="carousel" aria-label="Charts">
+        <div class="dots" id="carDots" role="group" aria-label="Choose a chart"></div>
+        <button class="nav prev" id="carPrev" type="button" aria-label="Previous chart">&#8249;</button>
+        <button class="nav next" id="carNext" type="button" aria-label="Next chart">&#8250;</button>
+
+        <section class="slide" data-title="Biggest price gaps">
+          <h3>Biggest price gaps</h3>
+          <p class="how">One row per product. The line shows where each competitor's price sits compared with ours, with our price fixed at 100%. A dot to the left of 100% means that shop is cheaper than us.</p>
+          <div class="ctl">
+            <select id="dbMode" aria-label="Which products"><option value="pricier">Where we are most expensive</option><option value="cheaper">Where we are most cheap</option></select>
+            <select id="dbN" aria-label="How many"><option>10</option><option selected>15</option><option>25</option></select>
+          </div>
+          <div class="legend" id="dbLegend"></div>
+          <div class="chartbox wide" id="chDumbbell"></div>
+        </section>
+
+        <section class="slide" data-title="Gap by category" hidden>
+          <h3>Gap by category</h3>
+          <p class="how">The typical (median) gap to the lowest price in each category. Red bars: we are above the lowest price. Green bars: we are below it. The number in brackets is how many products were compared.</p>
+          <div class="chartbox" id="chCategory"></div>
+        </section>
+
+        <section class="slide" data-title="How big are our gaps?" hidden>
+          <h3>How big are our gaps?</h3>
+          <p class="how">How many products fall into each gap size. Green blocks on the left are products where we are cheapest. Red blocks on the right are products where we are above the limit.</p>
+          <div class="chartbox" id="chHist"></div>
+        </section>
+
+        <section class="slide" data-title="Who has the lowest price" hidden>
+          <h3>Who has the lowest price</h3>
+          <p class="how">For each product, which shop is cheapest. It shows which competitor to watch most closely.</p>
+          <div class="chartbox" id="chWho"></div>
+        </section>
+
+        <section class="slide" data-title="Our price against the lowest competitor" hidden>
+          <h3>Our price against the lowest competitor</h3>
+          <p class="how">One dot per product. Dots above the diagonal line: we are more expensive. Dots below it: we are cheaper. Hover a dot to see the product. Both axes are logarithmic.</p>
+          <div class="chartbox narrow" id="chScatter"></div>
+        </section>
+
+      </div>
+      <p class="note">Charts use only products that were matched on at least one site, after ignoring implausible prices. Products in the Not found tab are left out.</p>
+    </div>
+
+    <!-- ===== Health view ===== -->
+    <div id="viewHealth" class="health" hidden>
+      <p class="intro">Competitor websites change. These checks show whether each scraper still reads them correctly, so you know when the code needs updating. Run them before a big check, or when results look odd.</p>
+      <div class="row"><button class="btn primary" id="runHealth" type="button">Check the scrapers</button><span class="hint" id="healthWhen" style="margin:0"></span></div>
+      <p class="err" id="healthErr" role="alert" hidden></p>
+      <div id="healthChecks"></div>
+      <div id="healthRun"></div>
+      <div id="ownProblems"></div>
+    </div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => n == null ? '—' : Number(n).toLocaleString('en-IN', {maximumFractionDigits: 0});
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+async function api(url, opt) {
+  const r = await fetch(url, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('Request failed (' + r.status + ')'));
+  return j;
+}
+
+let S = {csv: null, job: {settings: {}, count: 0, total: 0}, reports: [], defaults: {categories: [], sites: []}, demo_allowed: false};
+let rows = [], runId = null, rowRev = 0, selCats = new Set(), catsKey = '', advSet = false;
+let view = 'products', filter = 'all', sortKey = 'gap', sortDir = -1, page = 0, lastSig = '', optKey = '';
+let OV = lsGet('mds_overrides', {});          // per-price choices: "ID|Site" -> "ok" | "bad"
+let RULES = {thr: 5, minPct: 50, maxPct: 200};
+const PAGE = 100;
+
+/* ---------- rules and per-row maths (same rules as the Excel report) ---------- */
+function readRules() {
+  const n = (id, d) => { const v = parseFloat($(id).value); return isNaN(v) ? d : v; };
+  RULES = {thr: n('thr', 5), minPct: n('minPct', 50), maxPct: n('maxPct', 200)};
+}
+function derive(r) {
+  const flags = {}, valid = {};
+  let low = null, lowSite = null;
+  for (const [s, m] of Object.entries(r.matches || {})) {
+    if (!m) continue;
+    const ratio = m.price / r.Price * 100, k = r.ID + '|' + s, ov = OV[k];
+    const auto = ratio < RULES.minPct || ratio > RULES.maxPct;
+    const bad = ov === 'ok' ? false : ov === 'bad' ? true : auto;
+    flags[s] = {ratio, bad, auto, ov};
+    if (!bad) { valid[s] = m.price; if (low === null || m.price < low) { low = m.price; lowSite = s; } }
+  }
+  if (low === null) return {status: 'Not found', flags, valid};
+  const diff = r.Price - low, pct = diff / low * 100;
+  const status = r.Price < low ? 'Cheaper' : r.Price === low ? 'Same' : pct > RULES.thr ? 'Much pricier' : 'Slightly pricier';
+  return {low, lowSite, diff, pct, status, flags, valid};
+}
+const listJoin = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const fmtRatio = x => x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : x.toFixed(0);
+const tabOf = s => s === 'Cheaper' ? 'cheaper' : s === 'Much pricier' ? 'pricier' : s === 'Not found' ? 'notfound' : 'close';
+
+/* ---------- setup panel ---------- */
+function renderCats() {
+  const csv = S.csv;
+  if (!csv) return;
+  const key = csv.categories.map(c => c.name).join('|') + '|' + csv.rows;
+  const useAll = $('incl').checked;
+  if (key !== catsKey) {
+    catsKey = key;
+    const avail = new Set(csv.categories.map(c => c.name));
+    selCats = new Set(S.defaults.categories.filter(c => avail.has(c)));
+  }
+  $('cats').innerHTML = csv.categories.map(c => {
+    const n = useAll ? c.all : c.eligible;
+    return `<label><input type="checkbox" value="${esc(c.name)}" ${selCats.has(c.name) ? 'checked' : ''}>${esc(c.name)}<span class="n">${n.toLocaleString('en-IN')}</span></label>`;
+  }).join('');
+  updateEstimate();
+}
+const chosenSites = () => [...document.querySelectorAll('#siteChoice input:checked')].map(i => i.value);
+function productCount() {
+  if (!S.csv) return 0;
+  const useAll = $('incl').checked;
+  const n = S.csv.categories.filter(c => selCats.has(c.name)).reduce((a, c) => a + (useAll ? c.all : c.eligible), 0);
+  const lim = parseInt($('limit').value, 10);
+  return lim > 0 ? Math.min(n, lim) : n;
+}
+function updateEstimate() {
+  const n = productCount(), sites = chosenSites().length;
+  if (!S.csv) { $('estimate').textContent = ''; return; }
+  if (!n || !sites) { $('estimate').textContent = 'Choose at least one category and one site.'; return; }
+  // sites run side by side, so the slowest one sets the time (Daraz: its pace plus about 1.5 s per search)
+  const per = chosenSites().includes('Daraz') ? (parseFloat($('darazPace').value) || 6) + 1.5 : 3;
+  const mins = Math.max(1, Math.round(n * per / 60));
+  $('estimate').textContent = `${n.toLocaleString('en-IN')} products on ${sites} site${sites > 1 ? 's' : ''}: about ${mins >= 90 ? (mins / 60).toFixed(1) + ' hours' : mins + ' min'} for a first check. Results already checked recently (Daraz: 3 days, others: 12 hours) are reused and much faster.`;
+}
+function applyState() {
+  const job = S.job, csv = S.csv;
+  if (csv) {
+    $('csvName').textContent = csv.name;
+    $('csvHint').textContent = csv.source === 'site'
+      ? `${csv.rows.toLocaleString('en-IN')} products on the website, ${csv.eligible.toLocaleString('en-IN')} in stock. Loaded ${csv.uploaded || ''}. Uses our real selling prices.`
+      : `${csv.rows.toLocaleString('en-IN')} products in the file, ${csv.eligible.toLocaleString('en-IN')} published and in stock. Uploaded ${csv.uploaded || ''}. Note: the export's Price can be the price before discount; loading from the website is more accurate.`;
+    const pr = csv.problems || [];
+    $('probHint').hidden = !pr.length;
+    $('probHint').innerHTML = pr.length ? `<span class="warnmark">⚠</span> ${pr.length} listing problem${pr.length === 1 ? '' : 's'} on our own website (e.g. sale price above the original). <a href="#" id="seeProblems">See them</a>` : '';
+  }
+  const ld = S.load || {};
+  $('loadProgress').hidden = !ld.running;
+  if (ld.running) { $('loadFill').style.width = (ld.total ? Math.round(ld.done / ld.total * 100) : 2) + '%'; $('loadText').textContent = `Reading mobilemandu.com… ${ld.done} of ${ld.total || '?'} (${ld.label || ''})`; }
+  $('loadSite').disabled = ld.running || job.running; $('loadSite').textContent = ld.running ? 'Loading…' : 'Load from mobilemandu.com';
+  if (ld.error && !ld.running) { $('csvErr').hidden = false; $('csvErr').textContent = ld.error; }
+  if (!advSet && S.defaults.daraz_pace) { advSet = true; $('darazPace').value = S.defaults.daraz_pace; $('cooldown').value = S.defaults.cooldown; }
+  const running = job.running;
+  $('run').hidden = running; $('stop').hidden = !running;
+  $('stop').disabled = job.stopping; $('stop').textContent = job.stopping ? 'Stopping…' : 'Stop';
+  $('csv').disabled = running;
+  $('csvBtn').style.opacity = running ? .45 : 1; $('csvBtn').style.pointerEvents = running ? 'none' : '';
+  $('progress').hidden = !(running || (job.total && job.count < job.total && job.partial));
+  if (running || job.count) {
+    const pct = job.total ? Math.round(job.count / job.total * 100) : 0;
+    $('barFill').style.width = pct + '%';
+    let t = `${job.count.toLocaleString('en-IN')} of ${job.total.toLocaleString('en-IN')} checked`;
+    if (running && job.count > 2 && job.elapsed) {
+      const left = job.elapsed / job.count * (job.total - job.count) / 60;
+      t += ` · about ${left < 1 ? 'a minute' : Math.round(left) + ' min'} left`;
+    }
+    $('progressText').textContent = t;
+  }
+  const past = S.reports || [];
+  $('pastWrap').hidden = !past.length;
+  $('pastSummary').textContent = `Past reports (${past.length})`;
+  $('past').innerHTML = past.map(r => `<li><a href="/reports/${encodeURIComponent(r.name)}">${esc(r.name)}</a><br><small>${esc(r.when)}</small></li>`).join('');
+  const sites = (job.settings && job.settings.sites) || S.defaults.sites;
+  $('subtitle').textContent = `Our prices against ${listJoin(sites)}`;
+}
+
+/* ---------- derived data shared by both views ---------- */
+let ALL = [];   // [{r, d}] for every checked product
+function rebuild() {
+  readRules();
+  ALL = rows.map(r => ({r, d: derive(r)}));
+  const key = rows.length + '|' + (S.csv ? S.csv.rows : 0);
+  const cats = [...new Set(rows.map(r => r.Category))].sort(), brands = [...new Set(rows.map(r => r.Brand).filter(Boolean))].sort();
+  const k2 = cats.join('|') + '#' + brands.join('|');
+  if (k2 !== optKey) {
+    optKey = k2;
+    for (const id of ['fCat', 'cCat']) { const cur = $(id).value; $(id).innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option>${esc(c)}</option>`).join(''); $(id).value = cats.includes(cur) ? cur : ''; }
+    for (const id of ['fBrand', 'cBrand']) { const cur = $(id).value; $(id).innerHTML = '<option value="">All brands</option>' + brands.map(c => `<option>${esc(c)}</option>`).join(''); $(id).value = brands.includes(cur) ? cur : ''; }
+  }
+}
+const ignoredPrices = () => ALL.reduce((n, x) => n + Object.values(x.d.flags).filter(f => f.bad).length, 0);
+
+/* ---------- products view ---------- */
+function statusText(d) {
+  return {Cheaper: 'We are cheaper', Same: 'Same price', 'Slightly pricier': 'Slightly higher', 'Much pricier': 'Much higher'}[d.status];
+}
+function noteFor(r, d, sites) {
+  const errs = Object.keys(r.errors || {}).filter(s => !(r.errors[s] || '').startsWith('waiting'));
+  const waits = Object.keys(r.errors || {}).filter(s => (r.errors[s] || '').startsWith('waiting'));
+  const ign = Object.entries(d.flags).filter(([, f]) => f.bad).map(([s, f]) => `${s} Rs ${money(r.matches[s].price)} (${fmtRatio(f.ratio)}% of ours)`);
+  const out = [];
+  if (waits.length) out.push(`${waits.join(' and ')}: waiting for the cooldown, checked later in this run.`);
+  if (errs.length) out.push(errs.map(s => `${s} not checked: ${r.errors[s]}.`).join(' ') + ' Run it again later.');
+  if (ign.length) out.push(`Ignored ${ign.join(', ')}`);
+  if (!out.length) {
+    const rej = Object.entries(r.rejected || {}).map(([s, l]) => `${s} Rs ${money(l[0].price)}`);
+    out.push(rej.length ? `Skipped a same-name listing with an implausible price: ${rej.join(', ')}` : `No confident match on ${sites.join(', ')}.`);
+  }
+  return out.join(' ');
+}
+function renderProducts() {
+  const job = S.job || {};
+  const sites = (job.settings && job.settings.sites) || S.defaults.sites || [];
+  const q = $('q').value.trim().toLowerCase(), fc = $('fCat').value, fb = $('fBrand').value, onlyIgn = $('fIgn').checked;
+  const cnt = {all: ALL.length, cheaper: 0, close: 0, pricier: 0, notfound: 0};
+  for (const x of ALL) cnt[tabOf(x.d.status)]++;
+  $('nAll').textContent = cnt.all; $('nCheaper').textContent = cnt.cheaper; $('nClose').textContent = cnt.close;
+  $('nPricier').textContent = cnt.pricier; $('nNot').textContent = cnt.notfound;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.f === filter));
+  const ign = ignoredPrices();
+  $('fIgnText').textContent = `Only rows with ignored prices (${ign})`;
+
+  let list = ALL.filter(x => {
+    if (filter !== 'all' && tabOf(x.d.status) !== filter) return false;
+    if (fc && x.r.Category !== fc) return false;
+    if (fb && x.r.Brand !== fb) return false;
+    if (onlyIgn && !Object.values(x.d.flags).some(f => f.bad)) return false;
+    if (q && !(x.r.Title + ' ' + x.r.Brand + ' ' + x.r.Category).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const keyOf = {gap: x => x.d.pct ?? -1e9, price: x => x.r.Price, title: x => x.r.Title.toLowerCase(), category: x => x.r.Category.toLowerCase()}[sortKey];
+  list.sort((a, b) => { const A = keyOf(a), B = keyOf(b); return (A < B ? -1 : A > B ? 1 : 0) * sortDir; });
+
+  const wrap = $('tableWrap');
+  $('pager').innerHTML = '';
+  if (!S.csv && !rows.length) {
+    wrap.innerHTML = `<div class="empty"><h2>Start with the product export</h2><p>Upload the CSV from the Mobilemandu admin on the left, then choose what to check.</p></div>`;
+    $('foot').textContent = ''; return;
+  }
+  if (!rows.length) {
+    wrap.innerHTML = `<div class="empty"><h2>No results yet</h2><p>${job.running ? 'The first results appear in a moment.' : 'Choose categories and press Run check.'}</p></div>`;
+    $('foot').textContent = ''; return;
+  }
+  if (!list.length) {
+    wrap.innerHTML = `<div class="empty"><h2>Nothing in this view</h2><p>Try another tab or clear the filters.</p></div>`; $('foot').textContent = ''; return;
+  }
+  const pages = Math.ceil(list.length / PAGE);
+  if (page >= pages) page = pages - 1;
+  const shown = list.slice(page * PAGE, page * PAGE + PAGE);
+  const arrow = k => sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : '';
+  const ovBtn = (r, s, f) => {
+    const k = r.ID + '|' + s;
+    const label = f.ov ? 'Reset' : f.bad ? 'Use this price' : 'Ignore this price';
+    return `<button class="mini ${f.bad || f.ov ? 'keep' : ''}" type="button" data-ov="${esc(k)}">${label}</button>`;
+  };
+  let html = `<table><thead><tr><th data-k="title">Product${arrow('title')}</th><th class="num" data-k="price">Our price${arrow('price')}</th>` +
+    sites.map(s => `<th class="num nosort">${esc(s)}</th>`).join('') +
+    `<th class="num nosort">Lowest</th><th data-k="gap">Gap to lowest${arrow('gap')}</th></tr></thead><tbody>`;
+  html += shown.map(({r, d}) => {
+    const cls = d.status === 'Cheaper' ? 'green' : d.status === 'Much pricier' ? 'red' : '';
+    const cells = sites.map(s => {
+      const m = (r.matches || {})[s], f = d.flags[s];
+      if (m) {
+        const mark = f.bad
+          ? ` <span class="warnmark" title="${esc(f.ov === 'bad' ? 'Ignored by you' : `Looks wrong: ${fmtRatio(f.ratio)}% of our price. Not used.`)}">⚠</span>`
+          : f.ov === 'ok' ? ` <span class="okmark" title="Kept by you, although it is outside the range">✓</span>` : '';
+        const price = f.bad ? `<s>${money(m.price)}</s>` : money(m.price);
+        const subs = [];
+        if (m.original && m.original > m.price) subs.push(`was <s>${money(m.original)}</s> −${Math.round((1 - m.price / m.original) * 100)}%`);
+        if (m.seller) subs.push(`<span title="Seller on ${esc(s)}">${esc(trunc(m.seller, 22))}</span>`);
+        if (m.in_stock === false) subs.push('<span class="tag oos">out of stock</span>');
+        return `<td class="num ${f.bad ? 'bad' : ''} ${!f.bad && m.price === d.low ? 'low' : ''}"><a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(m.name ? 'Matched: ' + m.name : 'Open on ' + s)}">${price}</a>${mark}${subs.map(x => `<small class="sub">${x}</small>`).join('')}${ovBtn(r, s, f)}</td>`;
+      }
+      const er = (r.errors || {})[s];
+      if (er && er.startsWith('waiting')) return `<td class="num errcell" title="${esc(er)}">⏳ later</td>`;
+      if (er) return `<td class="num errcell" title="${esc(s + ' not checked: ' + er)}">⚠ not checked</td>`;
+      return `<td class="num">—</td>`;
+    }).join('');
+    let lowCell, gapCell;
+    if (d.status === 'Not found') {
+      lowCell = '<td class="num">—</td>';
+      gapCell = `<td class="gapcell"><span class="nf">Not found</span><small>${esc(noteFor(r, d, sites))}</small></td>`;
+    } else {
+      const w = Math.min(Math.abs(d.pct) / 40, 1) * 50;
+      const bar = d.status === 'Cheaper' ? `<i class="neg" style="width:${w}%"></i>` :
+        d.status === 'Same' ? `<i class="mid" style="width:2%"></i>` : `<i class="${d.status === 'Much pricier' ? 'pos' : 'mid'}" style="width:${w}%"></i>`;
+      const sign = d.diff > 0 ? '+' : d.diff < 0 ? '−' : '';
+      lowCell = `<td class="num">${money(d.low)}<small style="display:block;color:var(--ink-2)">${esc(d.lowSite)}</small></td>`;
+      gapCell = `<td class="gapcell"><div class="gap"><span class="gapbar">${bar}</span><b>${sign}${Math.abs(d.pct).toFixed(1)}%</b></div><small>${statusText(d)}</small></td>`;
+    }
+    const title = r.Link ? `<a href="${esc(r.Link)}" target="_blank" rel="noopener" title="Open on our site">${esc(r.Title)}</a>` : esc(r.Title);
+    const ours = `<td class="num">${money(r.Price)}${r.Original && r.Original > r.Price ? `<small class="sub">was <s>${money(r.Original)}</s></small>` : ''}</td>`;
+    const opens = [r.Link ? `<a class="o-ours" href="${esc(r.Link)}" target="_blank" rel="noopener" title="Open on mobilemandu.com">Ours</a>` : '']
+      .concat(sites.map(st => { const m = (r.matches || {})[st]; return m && m.url ? `<a class="${OPEN_CLS[st] || ''}" href="${esc(m.url)}" target="_blank" rel="noopener" title="Open on ${esc(st)}">${esc(SHORT[st] || st)}</a>` : ''; })).join('');
+    return `<tr class="${cls}"><td class="title">${title}<small>${esc(r.Category)}${r.Brand ? ' · ' + esc(r.Brand) : ''}</small><div class="opens" aria-label="Open this product on each site">${opens}</div></td>${ours}${cells}${lowCell}${gapCell}</tr>`;
+  }).join('') + '</tbody></table>';
+  wrap.innerHTML = html;
+  $('foot').textContent = `Prices in Rs, the current selling price on each site ("was" is the crossed-out price the site shows). Use the Open buttons to check a match on each site. A crossed-out price with ⚠ is outside the plausible range and is not used.`;
+  $('pager').innerHTML = `<span>${(page * PAGE + 1).toLocaleString('en-IN')}–${(page * PAGE + shown.length).toLocaleString('en-IN')} of ${list.length.toLocaleString('en-IN')}</span>` +
+    (pages > 1 ? `<button class="btn small" type="button" data-pg="-1" ${page === 0 ? 'disabled' : ''}>Previous</button><button class="btn small" type="button" data-pg="1" ${page >= pages - 1 ? 'disabled' : ''}>Next</button>` : '');
+}
+
+/* ---------- charts ---------- */
+const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const trunc = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+const tipAttr = s => ` data-tip="${esc(s)}"`;
+const noData = msg => `<p class="hint" style="padding:18px 0">${esc(msg)}</p>`;
+const SITE_CLS = {Mobilemandu: 'f-ours', Hukut: 'f-hukut', Daraz: 'f-daraz', 'GBN Store': 'f-gbn'};
+const OPEN_CLS = {Hukut: 'o-hukut', Daraz: 'o-daraz', 'GBN Store': 'o-gbn'};
+const SHORT = {'GBN Store': 'GBN'};
+function chartRows() {
+  const cc = $('cCat').value, cb = $('cBrand').value;
+  return ALL.filter(x => x.d.status !== 'Not found' && (!cc || x.r.Category === cc) && (!cb || x.r.Brand === cb));
+}
+function renderKpis(L) {
+  const n = L.length;
+  const cheaper = L.filter(x => x.d.status === 'Cheaper').length;
+  const red = L.filter(x => x.d.status === 'Much pricier');
+  const redSum = red.reduce((a, x) => a + x.d.diff, 0);
+  const med = n ? median(L.map(x => x.d.pct)) : null;
+  const item = (t, v, c) => `<div><dt>${t}</dt><dd class="${c || ''}">${v}</dd></div>`;
+  $('kpis').innerHTML =
+    item('Products compared', n.toLocaleString('en-IN')) +
+    item('Typical gap to lowest price', med == null ? '—' : (med > 0 ? '+' : med < 0 ? '−' : '') + Math.abs(med).toFixed(1) + '%', med > RULES.thr ? 'r' : med < 0 ? 'g' : '') +
+    item('We are the cheapest on', n ? Math.round(cheaper / n * 100) + '%' : '—', 'g') +
+    item(`Total gap on the ${red.length} red products`, 'Rs ' + money(redSum), redSum ? 'r' : '') +
+    item('Prices ignored as wrong', ignoredPrices().toLocaleString('en-IN'));
+  $('chartNote').textContent = $('cCat').value || $('cBrand').value ? 'Filtered view' : '';
+}
+function chartDumbbell(L) {
+  const mode = $('dbMode').value, n = parseInt($('dbN').value, 10);
+  let items = mode === 'pricier' ? L.filter(x => x.d.diff > 0).sort((a, b) => b.d.diff - a.d.diff) : L.filter(x => x.d.diff < 0).sort((a, b) => a.d.diff - b.d.diff);
+  items = items.slice(0, n);
+  if (!items.length) return noData(mode === 'pricier' ? 'No products where we are more expensive.' : 'No products where we are cheaper than every competitor.');
+  const W = 820, rowH = 30, top = 30, left = 270, right = 190, plotW = W - left - right, H = top + items.length * rowH + 12;
+  const lo = 50, hi = 150, X = p => left + (Math.max(lo, Math.min(hi, p)) - lo) / (hi - lo) * plotW;
+  let s = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price of each competitor as a percentage of our price">`;
+  for (const p of [50, 75, 100, 125, 150]) {
+    s += `<line x1="${X(p)}" y1="${top - 6}" x2="${X(p)}" y2="${H - 8}" class="grid ${p === 100 ? 'ref' : ''}"/><text x="${X(p)}" y="${top - 12}" text-anchor="middle" class="axis">${p}%</text>`;
+  }
+  items.forEach((it, i) => {
+    const r = it.r, y = top + i * rowH + rowH / 2, pts = Object.entries(it.d.valid).map(([site, pr]) => ({site, pr, p: pr / r.Price * 100}));
+    const ps = pts.map(t => t.p).concat(100);
+    s += `<text x="${left - 12}" y="${y + 4}" text-anchor="end" class="lab"><title>${esc(r.Title)}</title>${esc(trunc(r.Title, 38))}</text>`;
+    s += `<line x1="${X(Math.min(...ps))}" y1="${y}" x2="${X(Math.max(...ps))}" y2="${y}" class="link"/>`;
+    s += `<path d="M${X(100)} ${y - 7} L${X(100) + 7} ${y} L${X(100)} ${y + 7} L${X(100) - 7} ${y} Z" class="f-ours"${tipAttr(`${r.Title}\nMobilemandu: Rs ${money(r.Price)}`)}/>`;
+    pts.forEach(t => { s += `<circle cx="${X(t.p)}" cy="${y}" r="5.5" class="${SITE_CLS[t.site]}"${tipAttr(`${r.Title}\n${t.site}: Rs ${money(t.pr)} (${t.p.toFixed(0)}% of ours)`)}/>`; });
+    s += `<text x="${left + plotW + 14}" y="${y + 4}" class="axis">Rs ${money(r.Price)} → Rs ${money(it.d.low)}</text>`;
+  });
+  return s + '</svg>';
+}
+function chartCategory(L) {
+  const g = {};
+  L.forEach(x => (g[x.r.Category] = g[x.r.Category] || []).push(x.d.pct));
+  let cats = Object.entries(g).filter(([, a]) => a.length >= 3).map(([c, a]) => ({c, n: a.length, m: median(a)}));
+  if (!cats.length) return noData('Not enough products per category yet (at least 3 are needed).');
+  cats.sort((a, b) => b.n - a.n); cats = cats.slice(0, 18); cats.sort((a, b) => b.m - a.m);
+  const W = 560, rowH = 26, top = 22, left = 170, right = 56, H = top + cats.length * rowH + 10, cx = left + (W - left - right) / 2, half = (W - left - right) / 2;
+  const mx = Math.max(10, Math.ceil(Math.max(...cats.map(c => Math.abs(c.m))) / 5) * 5);
+  let s = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Median gap per category">`;
+  for (const t of [-mx, -mx / 2, 0, mx / 2, mx]) {
+    const x = cx + t / mx * half;
+    s += `<line x1="${x}" y1="${top - 6}" x2="${x}" y2="${H - 6}" class="grid ${t === 0 ? 'ref' : ''}"/><text x="${x}" y="${top - 10}" text-anchor="middle" class="axis">${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}%</text>`;
+  }
+  cats.forEach((c, i) => {
+    const y = top + i * rowH, w = Math.abs(c.m) / mx * half, cls = c.m < 0 ? 'f-green' : c.m > RULES.thr ? 'f-red' : 'f-amber';
+    s += `<text x="${left - 10}" y="${y + rowH / 2 + 4}" text-anchor="end" class="lab">${esc(trunc(c.c, 22))} (${c.n})</text>`;
+    s += `<rect x="${c.m < 0 ? cx - w : cx}" y="${y + 4}" width="${Math.max(w, 1.5)}" height="${rowH - 8}" class="${cls}"${tipAttr(`${c.c}\nTypical gap: ${c.m > 0 ? '+' : c.m < 0 ? '−' : ''}${Math.abs(c.m).toFixed(1)}%\n${c.n} products`)}/>`;
+    s += `<text x="${c.m < 0 ? cx - w - 5 : cx + w + 5}" y="${y + rowH / 2 + 4}" text-anchor="${c.m < 0 ? 'end' : 'start'}" class="axis">${c.m > 0 ? '+' : c.m < 0 ? '−' : ''}${Math.abs(c.m).toFixed(1)}%</text>`;
+  });
+  return s + '</svg>';
+}
+function chartHist(L) {
+  if (!L.length) return noData('No matched products yet.');
+  const lo = -30, hi = 50, w = 5, bins = [{a: -Infinity, b: lo, n: 0, label: 'below −30%'}];
+  for (let b = lo; b < hi; b += w) bins.push({a: b, b: b + w, n: 0, label: `${b >= 0 ? '+' : '−'}${Math.abs(b)}% to ${b + w >= 0 ? '+' : '−'}${Math.abs(b + w)}%`});
+  bins.push({a: hi, b: Infinity, n: 0, label: '+50% or more'});
+  L.forEach(x => { const p = x.d.pct; bins[p < lo ? 0 : p >= hi ? bins.length - 1 : 1 + Math.floor((p - lo) / w)].n++; });
+  const W = 560, H = 300, left = 40, right = 8, top = 12, bottom = 54, pw = W - left - right, ph = H - top - bottom, bw = pw / bins.length;
+  const maxN = Math.max(...bins.map(b => b.n), 1), step = maxN <= 5 ? 1 : Math.pow(10, Math.floor(Math.log10(maxN / 3))) * (maxN / 3 > 5 * Math.pow(10, Math.floor(Math.log10(maxN / 3))) ? 5 : maxN / 3 > 2 * Math.pow(10, Math.floor(Math.log10(maxN / 3))) ? 2 : 1);
+  const top2 = Math.ceil(maxN / step) * step, Y = v => top + ph - v / top2 * ph;
+  let s = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Number of products by gap size">`;
+  for (let v = 0; v <= top2; v += step) s += `<line x1="${left}" y1="${Y(v)}" x2="${W - right}" y2="${Y(v)}" class="grid"/><text x="${left - 6}" y="${Y(v) + 4}" text-anchor="end" class="axis">${v}</text>`;
+  bins.forEach((b, i) => {
+    const cls = b.b <= 0 ? 'f-green' : b.a >= RULES.thr ? 'f-red' : 'f-amber', x = left + i * bw, h = b.n / top2 * ph;
+    s += `<rect x="${x + 1}" y="${Y(b.n)}" width="${bw - 2}" height="${Math.max(h, 0)}" class="${cls}"${tipAttr(`${b.label}\n${b.n} product${b.n === 1 ? '' : 's'}`)}/>`;
+  });
+  const lab = (i, t) => `<text x="${left + i * bw}" y="${H - 34}" text-anchor="middle" class="axis">${t}</text>`;
+  bins.forEach((b, i) => { if (i > 0 && isFinite(b.a) && b.a % 10 === 0) s += lab(i, (b.a > 0 ? '+' : b.a < 0 ? '−' : '') + Math.abs(b.a) + '%'); });
+  s += `<text x="${left + pw / 2}" y="${H - 8}" text-anchor="middle" class="axis">Our price compared with the lowest competitor price</text></svg>`;
+  return s;
+}
+function chartWho(L) {
+  const wins = {Mobilemandu: 0};
+  ((S.job.settings || {}).sites || S.defaults.sites || []).forEach(st => { wins[st] = 0; });
+  wins.Tie = 0;
+  L.forEach(x => {
+    const all = Object.assign({Mobilemandu: x.r.Price}, x.d.valid), mn = Math.min(...Object.values(all));
+    const w = Object.keys(all).filter(k => all[k] === mn);
+    if (w.length > 1) wins.Tie++; else wins[w[0]] = (wins[w[0]] || 0) + 1;
+  });
+  const n = L.length;
+  if (!n) return noData('No matched products yet.');
+  const entries = Object.entries(wins), W = 560, rowH = 40, top = 6, left = 120, right = 110, H = top + entries.length * rowH + 6, pw = W - left - right, mx = Math.max(...Object.values(wins), 1);
+  let s = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Which shop has the lowest price">`;
+  entries.forEach(([k, v], i) => {
+    const y = top + i * rowH, w = v / mx * pw;
+    s += `<text x="${left - 10}" y="${y + rowH / 2 + 4}" text-anchor="end" class="lab">${k === 'Tie' ? 'Same price' : k}</text>`;
+    s += `<rect x="${left}" y="${y + 6}" width="${Math.max(w, 1.5)}" height="${rowH - 12}" class="${k === 'Tie' ? 'f-grey' : SITE_CLS[k]}"${tipAttr(`${k === 'Tie' ? 'Same lowest price' : k + ' is cheapest'}: ${v} of ${n} products`)}/>`;
+    s += `<text x="${left + w + 8}" y="${y + rowH / 2 + 4}" class="lab">${v} · ${Math.round(v / n * 100)}%</text>`;
+  });
+  return s + '</svg>';
+}
+function chartScatter(L) {
+  if (!L.length) return noData('No matched products yet.');
+  const vals = L.flatMap(x => [x.d.low, x.r.Price]), mn = Math.min(...vals), mxv = Math.max(...vals);
+  const lo = Math.pow(10, Math.floor(Math.log10(mn))), hi = Math.pow(10, Math.ceil(Math.log10(mxv)));
+  const W = 560, H = 440, left = 62, right = 12, top = 12, bottom = 48, pw = W - left - right, ph = H - top - bottom;
+  const sc = v => (Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo));
+  const X = v => left + sc(v) * pw, Y = v => top + ph - sc(v) * ph;
+  const ticks = []; for (let e = Math.log10(lo); e <= Math.log10(hi) + 1e-9; e++) for (const m of [1, 2, 5]) { const t = m * Math.pow(10, e); if (t >= lo && t <= hi) ticks.push(t); }
+  const lab = v => v >= 100000 ? (v / 100000) + 'L' : v >= 1000 ? (v / 1000) + 'k' : String(v);
+  let s = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Our price against the lowest competitor price">`;
+  ticks.forEach(t => {
+    s += `<line x1="${X(t)}" y1="${top}" x2="${X(t)}" y2="${top + ph}" class="grid"/><text x="${X(t)}" y="${top + ph + 16}" text-anchor="middle" class="axis">${lab(t)}</text>`;
+    s += `<line x1="${left}" y1="${Y(t)}" x2="${left + pw}" y2="${Y(t)}" class="grid"/><text x="${left - 6}" y="${Y(t) + 4}" text-anchor="end" class="axis">${lab(t)}</text>`;
+  });
+  s += `<line x1="${X(lo)}" y1="${Y(lo)}" x2="${X(hi)}" y2="${Y(hi)}" class="ref" style="stroke-width:1.5"/>`;
+  const k = 1 + RULES.thr / 100;
+  s += `<line x1="${X(lo)}" y1="${Y(lo * k)}" x2="${X(hi / k)}" y2="${Y(hi)}" class="ref" style="stroke:var(--red);opacity:.7"/>`;
+  L.forEach(x => {
+    const cls = x.d.status === 'Cheaper' ? 'f-green' : x.d.status === 'Much pricier' ? 'f-red' : 'f-amber';
+    s += `<circle cx="${X(x.d.low)}" cy="${Y(x.r.Price)}" r="4" class="pt ${cls}"${tipAttr(`${x.r.Title}\nOur price: Rs ${money(x.r.Price)}\nLowest: Rs ${money(x.d.low)} (${x.d.lowSite})\nGap: ${x.d.pct > 0 ? '+' : x.d.pct < 0 ? '−' : ''}${Math.abs(x.d.pct).toFixed(1)}%`)}/>`;
+  });
+  s += `<text x="${left + pw / 2}" y="${H - 6}" text-anchor="middle" class="axis">Lowest competitor price (Rs)</text>`;
+  s += `<text transform="translate(14 ${top + ph / 2}) rotate(-90)" text-anchor="middle" class="axis">Our price (Rs)</text></svg>`;
+  s += `<div class="legend" style="margin-top:6px"><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" class="f-green"/></svg>We are cheaper</span><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" class="f-amber"/></svg>Within the limit</span><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" class="f-red"/></svg>Much pricier</span><span>Red dashed line: ${RULES.thr}% above</span></div>`;
+  return s;
+}
+function renderCharts() {
+  const L = chartRows();
+  renderKpis(L);
+  if (!rows.length) {
+    for (const id of ['chDumbbell', 'chCategory', 'chHist', 'chWho', 'chScatter']) $(id).innerHTML = noData('Run a check to see this chart.');
+    return;
+  }
+  const sts = (S.job.settings || {}).sites || S.defaults.sites || [];
+  $('dbLegend').innerHTML = '<span><svg viewBox="0 0 14 14"><path d="M7 1 L13 7 L7 13 L1 7 Z" class="f-ours"/></svg>Mobilemandu</span>' +
+    sts.map(st => `<span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" class="${SITE_CLS[st] || 'f-grey'}"/></svg>${esc(st)}</span>`).join('');
+  $('chDumbbell').innerHTML = chartDumbbell(L);
+  $('chCategory').innerHTML = chartCategory(L);
+  $('chHist').innerHTML = chartHist(L);
+  $('chWho').innerHTML = chartWho(L);
+  $('chScatter').innerHTML = chartScatter(L);
+}
+
+/* ---------- drawing the page ---------- */
+function renderMeta() {
+  const job = S.job || {};
+  const sites = (job.settings && job.settings.sites) || S.defaults.sites || [];
+  const done = rows.length;
+  $('metaText').textContent = !rows.length && !job.running ? 'No results yet.'
+    : `${done.toLocaleString('en-IN')} product${done === 1 ? '' : 's'} checked on ${listJoin(sites)}${job.finished ? ' · ' + job.finished : job.running ? ' · running now' : ''}`;
+  renderSiteBar(job);
+  $('dl').setAttribute('aria-disabled', rows.length ? 'false' : 'true');
+  const failed = {};
+  for (const r of rows) for (const [s, why] of Object.entries(r.errors || {})) { if ((why || '').startsWith('waiting')) continue; (failed[s] = failed[s] || {n: 0, why: ''}).n++; failed[s].why = why; }
+  const fl = Object.entries(failed);
+  $('runWarn').hidden = !fl.length;
+  for (const [s] of fl) { const chip = document.querySelector(`.chip[data-site="${s}"]`); if (chip && !chip.classList.contains('bad')) { chip.className = 'chip bad'; chip.title = failed[s].why; chip.lastChild.textContent = ' ' + s + ' (failing)'; } }
+  if (fl.length) $('runWarn').textContent = fl.map(([s, f]) => `${s} could not be checked for ${f.n.toLocaleString('en-IN')} product${f.n === 1 ? '' : 's'}: ${f.why.replace(/^skipped, because /, 'Checking stopped because ')}`).join('  •  ')
+    + '. These products are not saved as checked, so the next run tries them again.';
+  const warn = $('warn');
+  if (job.error) { warn.hidden = false; warn.textContent = 'The check hit a problem: ' + job.error; }
+  else if (job.partial && !job.running && rows.length) { warn.hidden = false; warn.textContent = `Stopped early. These results cover ${done.toLocaleString('en-IN')} of ${job.total.toLocaleString('en-IN')} products.`; }
+  else warn.hidden = true;
+}
+/* live state of each site during a run: running / cooling down (with countdown) / stopped */
+let clockSkew = 0;
+function renderSiteBar(job) {
+  const bar = $('sitebar'), st = job.sites || {};
+  if (!job.running || !Object.keys(st).length) { bar.hidden = true; return; }
+  clockSkew = (job.now || Date.now() / 1000) - Date.now() / 1000;
+  bar.hidden = false;
+  bar.innerHTML = Object.entries(st).map(([site, i]) => {
+    let cls = '', text = '', btns = '';
+    if (i.state === 'cooldown') {
+      const left = Math.max(0, Math.round(i.until - (Date.now() / 1000 + clockSkew)));
+      cls = 'cool';
+      text = `paused (blocked us${i.round > 1 ? ', ' + i.round + ' times' : ''}). Retrying in <span class="clock" data-until="${i.until}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>${i.waiting ? ` · ${i.waiting} products waiting` : ''}`;
+      btns = `<button class="btn small" type="button" data-sc="retry" data-site="${esc(site)}">Try now</button><button class="btn small" type="button" data-sc="skip" data-site="${esc(site)}">Skip ${esc(site)} this run</button>`;
+    } else if (i.state === 'broken' || i.state === 'stopped') {
+      cls = 'bad'; text = i.state === 'broken' ? 'stopped: the site looks different (see Health)' : 'stopped for this run';
+    } else if (i.state === 'done') { text = 'finished'; }
+    else { text = i.waiting ? `checking the ${i.waiting} products it missed` : 'checking'; }
+    return `<div class="sitest ${cls}" title="${esc(i.reason || '')}"><b>${esc(site)}</b><span class="st">${text}</span>${btns}</div>`;
+  }).join('');
+}
+setInterval(() => document.querySelectorAll('.clock[data-until]').forEach(c => {
+  const left = Math.max(0, Math.round(+c.dataset.until - (Date.now() / 1000 + clockSkew)));
+  c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+}), 1000);
+
+/* ---------- health view ---------- */
+function renderHealth() {
+  const H = S.health || {}, res = H.result;
+  $('runHealth').disabled = H.running || S.job.running;
+  $('runHealth').textContent = H.running ? 'Checking… (about 30 seconds)' : 'Check the scrapers';
+  $('healthWhen').textContent = res ? `Last checked ${res.when}` : 'Not checked yet';
+  $('healthErr').hidden = !H.error; $('healthErr').textContent = H.error || '';
+  const icon = {ok: '✓', warn: '!', fail: '✕'}, word = {ok: 'Working', warn: 'Check', fail: 'Broken'};
+  const group = (title, checks) => {
+    const by = {};
+    checks.forEach(c => (by[c.site] = by[c.site] || []).push(c));
+    return `<h3>${esc(title)}</h3>` + Object.entries(by).map(([site, cs]) => {
+      const worst = cs.some(c => c.status === 'fail') ? 'fail' : cs.some(c => c.status === 'warn') ? 'warn' : 'ok';
+      return `<div class="hgroup"><h4>${esc(site)} <span class="badge ${worst}">${word[worst]}</span></h4>` + cs.map(c =>
+        `<div class="hitem ${c.status}"><span class="ic">${icon[c.status] || '?'}</span><span>${esc(c.check)}</span><span class="det">${esc(c.detail)}</span>${c.fix ? `<span class="fix">${esc(c.fix)}</span>` : ''}</div>`).join('') + '</div>';
+    }).join('');
+  };
+  $('healthChecks').innerHTML = res ? group('Scraper checks', res.checks) : '<p class="hint">Press "Check the scrapers" to test every site. It takes about 30 seconds and makes only a few requests.</p>';
+  const hr = (S.job || {}).health_run || [];
+  $('healthRun').innerHTML = hr.length ? group(`From the last price check (${S.job.finished || ''})`, hr) : '';
+  const pr = (S.csv || {}).problems || [];
+  $('ownProblems').innerHTML = pr.length ? `<h3>Problems on our own website (${pr.length})</h3><div class="tablewrap"><table><thead><tr><th class="nosort">Product</th><th class="nosort">Problem</th></tr></thead><tbody>` +
+    pr.map(p => `<tr><td class="title"><a href="${esc(p.Link)}" target="_blank" rel="noopener">${esc(p.Title)}</a></td><td>${esc(p.problem)}</td></tr>`).join('') + '</tbody></table></div>' : '';
+  const all = (res ? res.checks : []).concat(hr);
+  const worst = all.some(c => c.status === 'fail') ? 'fail' : all.some(c => c.status === 'warn') ? 'warn' : all.length ? 'ok' : '';
+  $('healthBadge').innerHTML = worst && worst !== 'ok' ? `<span class="badge ${worst}">${worst === 'fail' ? '!' : '?'}</span>` : '';
+}
+
+function render(force) {
+  renderMeta();
+  renderHealthIfOpen();
+  const sig = JSON.stringify([view, rows.length, rowRev, filter, sortKey, sortDir, page, RULES.thr, RULES.minPct, RULES.maxPct, OV,
+    $('q').value, $('fCat').value, $('fBrand').value, $('fIgn').checked, $('cCat').value, $('cBrand').value, $('dbMode').value, $('dbN').value,
+    (S.job.settings || {}).sites, !!S.csv]);
+  if (!force && sig === lastSig) return;
+  lastSig = sig;
+  rebuild();
+  if (view === 'products') renderProducts(); else if (view === 'charts') renderCharts();
+}
+function renderHealthIfOpen() { renderHealthBadgeOnly(); if (view === 'health') renderHealth(); }
+function renderHealthBadgeOnly() {
+  const all = ((S.health || {}).result ? S.health.result.checks : []).concat((S.job || {}).health_run || []);
+  const worst = all.some(c => c.status === 'fail') ? 'fail' : all.some(c => c.status === 'warn') ? 'warn' : '';
+  $('healthBadge').innerHTML = worst ? `<span class="badge ${worst}">${worst === 'fail' ? '!' : '?'}</span>` : '';
+}
+function setView(v) {
+  view = v;
+  $('viewProducts').hidden = v !== 'products'; $('viewCharts').hidden = v !== 'charts'; $('viewHealth').hidden = v !== 'health';
+  for (const b of document.querySelectorAll('.view')) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  render(true);
+}
+
+/* ---------- talking to the app ---------- */
+let polling = false;
+async function fetchRows() {
+  for (let i = 0; i < 20; i++) {
+    const j = await api(`/api/rows?run=${runId ?? -1}&since=${rows.length}&rev=${rowRev}`);
+    if (j.reset) { rows = j.rows; runId = j.run_id; } else {
+      for (const [i, r] of Object.entries(j.updated || {})) rows[+i] = r;
+      rows = rows.concat(j.rows);
+    }
+    rowRev = j.rev || 0;
+    if (!j.rows.length || rows.length >= S.job.count) break;
+  }
+}
+async function poll() {
+  if (polling) return; polling = true;
+  try {
+    S = await api('/api/state');
+    if (S.job.run_id !== runId || rows.length < S.job.count || (S.job.rev || 0) > rowRev) await fetchRows();
+    renderCats(); applyState(); render();
+  } catch (e) { /* app stopped or restarting: keep the last view */ }
+  polling = false;
+}
+async function testSites() {
+  const btn = $('testSites'); btn.disabled = true; btn.textContent = 'Testing…';
+  try {
+    const res = await api('/api/check-sites');
+    if (!res.busy) { const bad = Object.entries(res).filter(([, v]) => !v.ok).map(([s, v]) => s + ': ' + v.detail);
+      $('siteWarn').hidden = !bad.length; if (bad.length) $('siteWarn').textContent = 'Could not reach ' + bad.join(' | '); }
+    if (!res.busy) for (const [s, v] of Object.entries(res)) {
+      const chip = document.querySelector(`.chip[data-site="${s}"]`);
+      chip.className = 'chip ' + (v.ok ? 'ok' : 'bad'); chip.title = v.detail;
+      chip.lastChild.textContent = ' ' + s + (v.ok ? '' : ' (not reachable)');
+    }
+  } catch (e) { /* ignore */ }
+  btn.disabled = false; btn.textContent = 'Test connection';
+}
+async function download(e) {
+  e.preventDefault();
+  if ($('dl').getAttribute('aria-disabled') === 'true') return;
+  try {
+    const r = await fetch('/download.xlsx', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({threshold: RULES.thr, min_pct: RULES.minPct, max_pct: RULES.maxPct, overrides: OV})});
+    if (!r.ok) throw new Error('Download failed');
+    const blob = await r.blob(), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'price_report_' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.xlsx';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (x) { $('warn').hidden = false; $('warn').textContent = x.message; }
+}
+
+/* ---------- events ---------- */
+$('csv').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const err = $('csvErr'); err.hidden = true;
+  const fd = new FormData(); fd.append('file', f);
+  try { await api('/api/upload', {method: 'POST', body: fd}); catsKey = ''; await poll(); }
+  catch (x) { err.hidden = false; err.textContent = x.message; }
+  e.target.value = '';
+});
+$('csvBtn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('csv').click(); } });
+$('cats').addEventListener('change', e => { if (e.target.type === 'checkbox') { e.target.checked ? selCats.add(e.target.value) : selCats.delete(e.target.value); updateEstimate(); } });
+$('catAll').onclick = () => { S.csv.categories.forEach(c => selCats.add(c.name)); renderCats(); };
+$('catNone').onclick = () => { selCats.clear(); renderCats(); };
+$('catSuggested').onclick = () => { selCats = new Set(S.defaults.categories.filter(c => S.csv.categories.some(x => x.name === c))); renderCats(); };
+$('incl').onchange = renderCats;
+$('limit').oninput = updateEstimate;
+document.querySelectorAll('#siteChoice input').forEach(i => i.addEventListener('change', updateEstimate));
+$('run').onclick = async () => {
+  const err = $('runErr'); err.hidden = true; readRules();
+  try {
+    await api('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      categories: [...selCats], sites: chosenSites(), threshold: RULES.thr, min_pct: RULES.minPct, max_pct: RULES.maxPct,
+      include_unavailable: $('incl').checked, force: $('force').checked, limit: parseInt($('limit').value, 10) || 0,
+      daraz_pace: parseFloat($('darazPace').value) || 6, cooldown: parseFloat($('cooldown').value) || 20,
+      demo: S.demo_allowed && new URLSearchParams(location.search).has('demo')
+    })});
+    filter = 'all'; page = 0; await poll();
+  } catch (x) { err.hidden = false; err.textContent = x.message; }
+};
+$('stop').onclick = async () => { await api('/api/stop', {method: 'POST'}); poll(); };
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { filter = t.dataset.f; page = 0; render(); }));
+document.querySelectorAll('.view').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+for (const id of ['q', 'fCat', 'fBrand', 'fIgn']) $(id).addEventListener('input', () => { page = 0; render(); });
+for (const id of ['cCat', 'cBrand', 'dbMode', 'dbN']) $(id).addEventListener('input', () => render());
+$('clearF').onclick = () => { $('q').value = ''; $('fCat').value = ''; $('fBrand').value = ''; $('fIgn').checked = false; page = 0; render(); };
+for (const id of ['thr', 'minPct', 'maxPct']) $(id).addEventListener('input', () => { readRules(); lsSet('mds_rules', RULES); render(); });
+$('tableWrap').addEventListener('click', e => {
+  const th = e.target.closest('th[data-k]');
+  if (th) { const k = th.dataset.k; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k === 'title' || k === 'category') ? 1 : -1; } page = 0; render(); return; }
+  const b = e.target.closest('[data-ov]');
+  if (b) {
+    const k = b.dataset.ov, [id, site] = [k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1)];
+    const x = ALL.find(y => String(y.r.ID) === id), f = x && x.d.flags[site];
+    if (OV[k]) delete OV[k]; else OV[k] = f && f.bad ? 'ok' : 'bad';
+    lsSet('mds_overrides', OV); render();
+  }
+});
+$('pager').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (b) { page += parseInt(b.dataset.pg, 10); render(); } });
+$('dl').addEventListener('click', download);
+$('testSites').onclick = testSites;
+$('darazPace').oninput = updateEstimate;
+$('loadSite').onclick = async () => {
+  $('csvErr').hidden = true;
+  try { await api('/api/load-site', {method: 'POST'}); catsKey = ''; poll(); } catch (x) { $('csvErr').hidden = false; $('csvErr').textContent = x.message; }
+};
+$('runHealth').onclick = async () => {
+  try { await api('/api/health', {method: 'POST'}); poll(); } catch (x) { $('healthErr').hidden = false; $('healthErr').textContent = x.message; }
+};
+$('sitebar').addEventListener('click', async e => {
+  const b = e.target.closest('[data-sc]'); if (!b) return;
+  b.disabled = true;
+  try { await api('/api/site-control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({site: b.dataset.site, action: b.dataset.sc})}); } catch (x) { /* ignore */ }
+});
+document.addEventListener('click', e => { if (e.target.id === 'seeProblems') { e.preventDefault(); setView('health'); } });
+$('toggleSide').onclick = () => {
+  const c = $('layout').classList.toggle('collapsed');
+  $('toggleSide').textContent = c ? 'Show setup' : 'Hide setup'; $('toggleSide').setAttribute('aria-expanded', !c); lsSet('mds_side', c);
+};
+/* tooltips for chart marks */
+const tip = $('tip');
+document.addEventListener('mousemove', e => {
+  const el = e.target.closest && e.target.closest('[data-tip]');
+  if (!el) { tip.hidden = true; return; }
+  tip.textContent = el.getAttribute('data-tip'); tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px'; tip.style.top = Math.min(e.clientY + 14, innerHeight - h - 8) + 'px';
+});
+
+
+/* ---------- chart slider ---------- */
+const SLIDES = [...document.querySelectorAll('.slide')];
+let slide = Math.min(Math.max(parseInt(lsGet('mds_slide', 0), 10) || 0, 0), SLIDES.length - 1);
+$('carDots').innerHTML = SLIDES.map((sl, i) => `<button class="dotb" type="button" data-i="${i}" aria-label="${esc(sl.dataset.title)}" title="${esc(sl.dataset.title)}"></button>`).join('') + '<span class="count" id="carCount"></span>';
+function showSlide(i, dir) {
+  i = Math.min(Math.max(i, 0), SLIDES.length - 1);
+  const d = dir || (i >= slide ? 1 : -1);
+  slide = i; lsSet('mds_slide', i);
+  SLIDES.forEach((sl, j) => {
+    sl.hidden = j !== i;
+    if (j === i) { sl.style.setProperty('--dir', d * 28 + 'px'); sl.style.animation = 'none'; void sl.offsetWidth; sl.style.animation = ''; }
+  });
+  document.querySelectorAll('.dotb').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-current', j === i); });
+  $('carCount').textContent = `${i + 1} of ${SLIDES.length}`;
+  $('carPrev').disabled = i === 0; $('carNext').disabled = i === SLIDES.length - 1;
+}
+$('carPrev').onclick = () => showSlide(slide - 1, -1);
+$('carNext').onclick = () => showSlide(slide + 1, 1);
+$('carDots').addEventListener('click', e => { const b = e.target.closest('.dotb'); if (b) showSlide(+b.dataset.i); });
+document.addEventListener('keydown', e => {
+  if (view !== 'charts' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') showSlide(slide - 1, -1); else if (e.key === 'ArrowRight') showSlide(slide + 1, 1);
+});
+let swipeX = null;
+$('carousel').addEventListener('touchstart', e => { swipeX = e.touches[0].clientX; }, {passive: true});
+$('carousel').addEventListener('touchend', e => {
+  if (swipeX === null) return; const dx = e.changedTouches[0].clientX - swipeX; swipeX = null;
+  if (Math.abs(dx) > 60) showSlide(slide + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+});
+showSlide(slide, 1);
+
+/* start */
+const savedRules = lsGet('mds_rules', null);
+if (savedRules) { $('thr').value = savedRules.thr; $('minPct').value = savedRules.minPct; $('maxPct').value = savedRules.maxPct; }
+if (lsGet('mds_side', false)) { $('layout').classList.add('collapsed'); $('toggleSide').textContent = 'Show setup'; $('toggleSide').setAttribute('aria-expanded', 'false'); }
+readRules(); poll(); setInterval(poll, 1000); testSites();
+</script>
+</body>
+</html>
+{% endraw %}

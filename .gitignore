@@ -1,0 +1,18 @@
+# Local data: product exports, saved prices and reports never go to GitHub
+data/
+reports/
+debug/
+*.csv
+*.xlsx
+price_cache.json
+hukut_sitemap.json
+
+# Setup created on each computer
+.venv/
+tools/
+__pycache__/
+*.pyc
+
+# Secrets (for example a future Mobilemandu API token)
+.env
+settings.local.json

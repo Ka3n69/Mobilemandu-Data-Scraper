@@ -62,6 +62,26 @@ MATCH_CASES = [
     ("Samsung Galaxy Watch 6 44mm", "Samsung", "Samsung Galaxy Watch 6 Classic 44mm", False),
     ("Redmi 15C (4/128GB)", "Redmi", "Redmi Note 15C 4/128GB", False),
     ("CMF Buds 2a", "Nothing", "CMF by Nothing Buds 2a Wireless Earbuds 2025 New Active Noise Cancelling 42dB Hybrid", True),
+    ("Samsung Watch 8 44mm (BSM-L320/3R2)", "Samsung", "Samsung Galaxy Watch 8 – 44mm, Silver", True),
+    ("Samsung Watch 8 44mm (BSM-L320/3R2)", "Samsung", "Samsung Galaxy Watch 8 – 40mm, Silver", False),
+    ("Samsung Watch 8 44mm (BSM-L320/3R2)", "Samsung", "Samsung Galaxy Watch 8 Classic – 46mm", False),
+    ("Hisense 43 Inch 4K Google TV - 43A6N", "Hisense", "Hisense 55 Inch 4K Google TV 55A6N", False),
+    ("Soundcore P30i", "Anker", "Soundcore P30i Wireless Earbuds – Blue", True),
+    ("CMF Watch 3 Pro", "Nothing", "CMF by Nothing Watch 3 Pro – Dark Grey", True),
+    ("(16-3) iPhone 16 Pro Max – Transparent Black", "Cover and cases", "Apple iPhone 16 Pro Max – Desert Titanium, 256GB", False,
+     {"category": "Cover/ Case", "price_ratio": 103.5}),
+    ("BALTRA BTS 700 Regular Rice Cooker Star – 1.8 Ltr", "BALTRA", "Baltraa Regular Rice Cooker BTD 700 DREAM 1.8 L", False),
+    ("BALTRA BTS 700 Regular Rice Cooker Star – 1.8 Ltr", "BALTRA", "Baltra BTS 700 Rice Cooker Star 1.8 Ltr", True),
+    ("Infinix Note Edge (8/128GB)", "Infinix", "Infinix Note 30 – Obsidian Black", False),
+    ("MWC Headphone MHG29 (Gaming headset with mic)", "MWC", "MWC MHG29 | GAMING HEADPHONE | 3.5mm Audio", True),
+    ("Redmi Note 17 Pro Max (12/256GB)", "Redmi", "Biruiqu For Redmi Note 17 Pro Max Soft TPU+Hard PC Clear", False),
+    ("10 Kg Fully Automatic Top Load Washing Machine T2310VSAB", "LG",
+     "LG Brand 10 Kg Fully Automatic Top Load Washing Machine, Model-T2310VSAB, 10 Years Warranty", True),
+    ("Samsung 43 Inch Crystal UHD Smart TV UA43DU7700", "Samsung",
+     "Samsung 43 Inch Crystal UHD Smart TV UA43DU7700 with Wall Mount Stand", True, {"category": "TV"}),
+    ("Laptop Stand Aluminium Foldable", "Generic", "MacBook Air M3 13 inch Laptop", False, {"category": "Stand"}),
+    ("1 Ltr Vacuum Flask Steel", "Milton", "Milton Vacuum Cleaner 1 Ltr", False, {"category": "Vacuum Flask"}),
+    ("CG 2000 Watt PTC Fan Heater", "CG", "CG 48 Inch Ceiling Fan 2000", False, {"category": "Heater"}),
     ("Redmi Note 17 Pro (8/256GB)", "Redmi",
      "Redmi Note 17 4G/5G (16.9cm Tall) , Note 17 Pro 5G (16.35cm) & Note 17 Pro Max (16.34cm) Cover HD Clear", False),
 ]
@@ -96,14 +116,56 @@ def save_history(path, hist):
 
 
 # --------------------------------------------------------------------------- 1. our own matcher
+def case_matches(case):
+    """Run one MATCH_CASES entry: (ours, brand, theirs, expected[, {category, price_ratio}])."""
+    o, b, c, exp = case[:4]
+    extra = case[4] if len(case) > 4 else {}
+    sc, reason, _ = cp.match_explain(o, b, c, category=extra.get("category", ""), price_ratio=extra.get("price_ratio"))
+    return reason is None and sc >= cp.MIN_SCORE
+
+
+# Checklist (auto-match) cases: (ours, brand, category, our price, their listing, their price, how expected)
+#   how expected: None = sure match, "auto" = auto-matched, "none" = no match
+AUTO_CASES = [
+    ("2000 Watt PTC Fan Heater", "CG", "Heater", 4890, "CG 2000 Watt PTC Fan Heater _ CGPTC20C", 4140, "auto"),
+    ("2000 Watt PTC Fan Heater", "CG", "Heater", 4890, "CG 2000 Watt PTC Fan Heater _ CGPTC20C", 2100, "none"),  # 43%
+    ("2000 Watt PTC Fan Heater", "CG", "Heater", 4890, "CG 48 Inch Ceiling Fan CGCF48", 4100, "none"),           # a fan
+    ("Redmi 17 4G (4/128GB)", "Redmi", "Mobile Phones", 32499, "Redmi 17 4G Silicone Case", 900, "none"),
+    ("Redmi 17 4G (4/128GB)", "Redmi", "Mobile Phones", 32499, "Redmi 17 4G – 4/128GB, Black", 30999, None),
+    ("Soundcore P30i", "Anker", "Earbuds", 7499, "Soundcore P30i Wireless Earbuds – Blue", 4499, None),
+    # our charger filed under 'Data cable' on our own site
+    ("Xiaomi 45W Turbo Charging Power Adapter Type A", "Xiaomi", "Data cable", 2999,
+     "Xiaomi 45W Turbo Charging Power Adapter (Type-A) - Default", 2499, None),
+    ("(16-3) iPhone 16 Pro Max – Transparent Black", "Cover and cases", "Cover/ Case", 1500,
+     "Apple iPhone 16 Pro Max – Desert Titanium, 256GB", 207000, "none"),
+]
+
+
+def auto_cases_ok():
+    bad = []
+    for o, b, cat, price, theirs, tprice, exp in AUTO_CASES:
+        kind_hint = cp.kind_of(cat)
+        c = cp.Candidate(theirs, tprice, "https://x/" + str(abs(hash(theirs))),
+                         category=None)
+        m, _ = cp.pick_match(o, b, [c], price, cat)
+        got = "none" if m is None else m.how
+        if got != exp:
+            bad.append((o, theirs, exp, got))
+    return bad
+
+
 def matcher_selftest():
-    wrong = [(o, c, exp) for o, b, c, exp in MATCH_CASES if (cp.match_score(o, b, c) >= cp.MIN_SCORE) != exp]
+    wrong = [(c[0], c[2], c[3]) for c in MATCH_CASES if case_matches(c) != c[3]]
+    for o, theirs, exp, got in auto_cases_ok():
+        wrong.append((o, theirs, f"checklist: {exp}, got {got}"))
     if not wrong:
-        return _c("Matching", "Matching rules self-test", "ok", f"All {len(MATCH_CASES)} known product pairs behave correctly")
+        return _c("Matching", "Matching rules self-test", "ok",
+                  f"All {len(MATCH_CASES) + len(AUTO_CASES)} known cases behave correctly")
     o, c, exp = wrong[0]
+    should = exp if isinstance(exp, str) else ("match" if exp else "NOT match")
     return _c("Matching", "Matching rules self-test", "fail",
-              f"{len(wrong)} of {len(MATCH_CASES)} known pairs wrong, e.g. '{o}' vs '{c}' should "
-              f"{'match' if exp else 'NOT match'}. A recent code change broke matching.")
+              f"{len(wrong)} of {len(MATCH_CASES) + len(AUTO_CASES)} known cases wrong, e.g. '{o}' vs '{c}' should "
+              f"{should}. A recent code change broke matching.")
 
 
 # --------------------------------------------------------------------------- 2. site checks
@@ -246,7 +308,7 @@ def check_canaries(path, sites, session):
         err = None
         for p in lst:
             try:
-                cands = cp.search_site(site, cp.strip_spec(p["Title"]), session)
+                cands = cp.search_site(site, cp.strip_spec(p["Title"]), session, brand=p["Brand"])
             except cp.SiteError as e:
                 err = e
                 break

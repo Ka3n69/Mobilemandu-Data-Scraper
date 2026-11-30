@@ -186,6 +186,58 @@ td small.sub s { opacity: .8; }
 .badge.ok { background: var(--green-bg); color: var(--green); } .badge.warn { background: var(--amber-bg); color: var(--amber); } .badge.fail { background: var(--red-bg); color: var(--red); }
 @media (max-width: 700px) { .hitem { grid-template-columns: 26px 1fr; } .hitem .det, .hitem .fix { grid-column: 2; } }
 
+/* ---- possible matches + picture comparison ---- */
+.dot.violet { background: var(--c-gbn); }
+td.maybe { color: var(--ink-2); }
+td.maybe a { color: var(--ink-2); text-decoration: underline dotted; }
+td.maybe small.sub { white-space: normal; max-width: 160px; margin-left: auto; }
+.opens button.pics { font: inherit; font-size: 11px; line-height: 16px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+.opens button.pics:hover { border-color: var(--ink-2); }
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(10, 14, 25, .55); }
+.modal[hidden] { display: none; }
+.mbox { background: var(--panel); color: var(--ink); border-radius: 10px; width: min(1100px, 100%); max-height: calc(100vh - 32px);
+  overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.mhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--panel); }
+.mhead h3 { margin: 0; font: 600 17px var(--head); }
+.mclose { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; width: 34px; height: 34px; font-size: 18px; cursor: pointer; }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 270px)); justify-content: center; gap: 14px; padding: 16px 18px 20px; }
+.pcard { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.pcard.ours { border-color: var(--c-ours); box-shadow: inset 0 0 0 1px var(--c-ours); }
+.pcard .who { font: 600 12px var(--body); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+.pcard .pic { aspect-ratio: 1; border-radius: 6px; background: #fff; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); }
+.pcard .pic img { width: 100%; height: 100%; object-fit: contain; }
+.pcard .pic .nopic { color: #8a93a6; font-size: 13px; }
+.pcard .nm { font-size: 14px; line-height: 1.35; }
+.pcard .pr { font: 600 18px var(--head); font-variant-numeric: tabular-nums; }
+.pcard .why { font-size: 13px; padding: 4px 8px; border-radius: 6px; background: var(--amber-bg); color: var(--amber); }
+.pcard .why.okm { background: var(--green-bg); color: var(--green); }
+.pcard a.go { margin-top: auto; font-size: 13px; }
+.pcard .tag, .pcard small.sub { align-self: flex-start; }
+.mnote { padding: 0 18px 16px; color: var(--ink-2); font-size: 13px; }
+
+/* ---- decisions: tags, bulk bar, toast ---- */
+.tag.auto { background: #e7eefc; color: #2c55b8; } .tag.conf { background: var(--green-bg); color: var(--green); }
+td .tag.auto, td .tag.conf { margin-left: 4px; vertical-align: middle; }
+.mini.na { color: var(--red); border-color: transparent; }
+.mini.na:hover { border-color: var(--red); }
+td.maybe .pick { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 2px 0; cursor: pointer; }
+td.maybe .pick input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--c-gbn);
+  border-radius: 8px; background: var(--panel); }
+.bulk[hidden] { display: none; }
+.bulk .count { font-weight: 600; margin-right: auto; }
+.bulk select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.btn.good { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.warnb { color: var(--red); border-color: var(--red); background: var(--panel); }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; display: flex; gap: 12px; align-items: center;
+  background: #16213a; color: #fff; padding: 10px 14px; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.25); font-size: 14px; }
+.toast[hidden] { display: none; }
+.toast button { background: transparent; color: #9fc0ff; border: 0; font: 600 14px var(--body); cursor: pointer; text-decoration: underline; }
+.pcard .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.declist td { font-size: 13px; } .declist .undone { opacity: .5; text-decoration: line-through; }
+
 /* ---- charts ---- */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; margin: 0 0 18px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
@@ -344,6 +396,7 @@ svg.ch [data-tip]:hover { stroke: var(--ink); stroke-width: 2; }
         <button class="tab" type="button" data-f="cheaper"><i class="dot green"></i><span>We are cheaper</span><b id="nCheaper">0</b></button>
         <button class="tab" type="button" data-f="close"><i class="dot amber"></i><span>Within the limit</span><b id="nClose">0</b></button>
         <button class="tab" type="button" data-f="pricier"><i class="dot red"></i><span>Much pricier</span><b id="nPricier">0</b></button>
+        <button class="tab" type="button" data-f="possible"><i class="dot violet"></i><span>Possible matches</span><b id="nPoss">0</b></button>
         <button class="tab" type="button" data-f="notfound"><i class="dot grey"></i><span>Not found</span><b id="nNot">0</b></button>
       </div>
       <div class="filters">
@@ -352,6 +405,19 @@ svg.ch [data-tip]:hover { stroke: var(--ink); stroke-width: 2; }
         <select id="fBrand" aria-label="Brand"><option value="">All brands</option></select>
         <label class="opt" style="margin:0"><input type="checkbox" id="fIgn"><span id="fIgnText">Only rows with ignored prices</span></label>
         <button class="btn small" type="button" id="clearF">Clear filters</button>
+      </div>
+      <div class="bulk" id="bulk" hidden aria-live="polite">
+        <span class="count" id="bulkCount">Nothing selected</span>
+        <select id="fSite" aria-label="Site"><option value="">All sites</option></select>
+        <select id="fWhy" aria-label="Reason">
+          <option value="">Any reason</option><option value="code">Their name has an extra model code</option>
+          <option value="words">Names only partly match</option><option value="pricefar">Price far from ours</option>
+          <option value="wrongprice">Matched, but the price looks wrong</option>
+        </select>
+        <button class="btn small" type="button" id="selAll">Select all shown</button>
+        <button class="btn small" type="button" id="selNone">Clear selection</button>
+        <button class="btn small good" type="button" id="bulkOk" disabled>Confirm selected</button>
+        <button class="btn small warnb" type="button" id="bulkNo" disabled>Not the same</button>
       </div>
       <div class="rules">
         <label>Red when more than <input id="thr" type="number" min="0" step="0.5" value="5"> % above the lowest price</label>
@@ -416,6 +482,12 @@ svg.ch [data-tip]:hover { stroke: var(--ink); stroke-width: 2; }
       <p class="note">Charts use only products that were matched on at least one site, after ignoring implausible prices. Products in the Not found tab are left out.</p>
     </div>
 
+    <div class="toast" id="toast" hidden role="status"><span id="toastText"></span><button type="button" id="toastUndo">Undo</button></div>
+    <div class="modal" id="picModal" hidden role="dialog" aria-modal="true" aria-labelledby="picTitle">
+      <div class="mbox"><div class="mhead"><h3 id="picTitle">Compare</h3><button class="mclose" id="picClose" type="button" aria-label="Close">×</button></div>
+      <div class="mgrid" id="picGrid"></div><p class="mnote" id="picNote"></p></div>
+    </div>
+
     <!-- ===== Health view ===== -->
     <div id="viewHealth" class="health" hidden>
       <p class="intro">Competitor websites change. These checks show whether each scraper still reads them correctly, so you know when the code needs updating. Run them before a big check, or when results look odd.</p>
@@ -423,6 +495,8 @@ svg.ch [data-tip]:hover { stroke: var(--ink); stroke-width: 2; }
       <p class="err" id="healthErr" role="alert" hidden></p>
       <div id="healthChecks"></div>
       <div id="healthRun"></div>
+      <div id="decList"></div>
+      <div id="learnedNames"></div>
       <div id="ownProblems"></div>
     </div>
   </section>
@@ -445,7 +519,8 @@ async function api(url, opt) {
 let S = {csv: null, job: {settings: {}, count: 0, total: 0}, reports: [], defaults: {categories: [], sites: []}, demo_allowed: false};
 let rows = [], runId = null, rowRev = 0, selCats = new Set(), catsKey = '', advSet = false;
 let view = 'products', filter = 'all', sortKey = 'gap', sortDir = -1, page = 0, lastSig = '', optKey = '';
-let OV = lsGet('mds_overrides', {});          // per-price choices: "ID|Site" -> "ok" | "bad"
+let OV = {};                                  // per-price choices, shared on the office PC: "ID|Site" -> "ok" | "bad"
+const SEL = new Map();                        // selected possible listings: key -> item
 let RULES = {thr: 5, minPct: 50, maxPct: 200};
 const PAGE = 100;
 
@@ -472,6 +547,8 @@ function derive(r) {
 }
 const listJoin = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const fmtRatio = x => x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : x.toFixed(0);
+const hasPossible = (r, d) => Object.values(r.possible || {}).some(l => l && l.length) || Object.values(d.flags).some(f => f.bad);
+const tabOfX = x => x.d.status === 'Not found' ? (hasPossible(x.r, x.d) ? 'possible' : 'notfound') : tabOf(x.d.status);
 const tabOf = s => s === 'Cheaper' ? 'cheaper' : s === 'Much pricier' ? 'pricier' : s === 'Not found' ? 'notfound' : 'close';
 
 /* ---------- setup panel ---------- */
@@ -587,19 +664,21 @@ function renderProducts() {
   const job = S.job || {};
   const sites = (job.settings && job.settings.sites) || S.defaults.sites || [];
   const q = $('q').value.trim().toLowerCase(), fc = $('fCat').value, fb = $('fBrand').value, onlyIgn = $('fIgn').checked;
-  const cnt = {all: ALL.length, cheaper: 0, close: 0, pricier: 0, notfound: 0};
-  for (const x of ALL) cnt[tabOf(x.d.status)]++;
+  const cnt = {all: ALL.length, cheaper: 0, close: 0, pricier: 0, possible: 0, notfound: 0};
+  for (const x of ALL) cnt[tabOfX(x)]++;
   $('nAll').textContent = cnt.all; $('nCheaper').textContent = cnt.cheaper; $('nClose').textContent = cnt.close;
-  $('nPricier').textContent = cnt.pricier; $('nNot').textContent = cnt.notfound;
+  $('nPricier').textContent = cnt.pricier; $('nNot').textContent = cnt.notfound; $('nPoss').textContent = cnt.possible;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.f === filter));
+  renderBulk();
   const ign = ignoredPrices();
   $('fIgnText').textContent = `Only rows with ignored prices (${ign})`;
 
   let list = ALL.filter(x => {
-    if (filter !== 'all' && tabOf(x.d.status) !== filter) return false;
+    if (filter !== 'all' && tabOfX(x) !== filter) return false;
     if (fc && x.r.Category !== fc) return false;
     if (fb && x.r.Brand !== fb) return false;
     if (onlyIgn && !Object.values(x.d.flags).some(f => f.bad)) return false;
+    if (filter === 'possible' && ($('fSite').value || $('fWhy').value) && !possibleItems(x).length) return false;
     if (q && !(x.r.Title + ' ' + x.r.Brand + ' ' + x.r.Category).toLowerCase().includes(q)) return false;
     return true;
   });
@@ -624,10 +703,14 @@ function renderProducts() {
   const shown = list.slice(page * PAGE, page * PAGE + PAGE);
   const arrow = k => sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : '';
   const ovBtn = (r, s, f) => {
+    if (!f.bad && !f.ov) return '';
     const k = r.ID + '|' + s;
-    const label = f.ov ? 'Reset' : f.bad ? 'Use this price' : 'Ignore this price';
-    return `<button class="mini ${f.bad || f.ov ? 'keep' : ''}" type="button" data-ov="${esc(k)}">${label}</button>`;
+    const label = f.ov ? 'Reset' : 'Use this price';
+    return `<button class="mini keep" type="button" data-ov="${esc(k)}">${label}</button>`;
   };
+  const naBtn = (r, s, m) => `<button class="mini na" type="button" data-act="not_accurate" data-item="${esc(itemKey(r, s, m))}" title="Wrong match: remove it and never use this listing for this product again">Not accurate</button>`;
+  const howTag = m => m.how === 'approved' ? `<span class="tag conf" title="${esc(m.note || 'Confirmed by staff')}">confirmed</span>`
+    : m.how === 'auto' ? `<span class="tag auto" title="${esc(m.note || 'Matched by the checklist')}">auto-matched</span>` : '';
   let html = `<table><thead><tr><th data-k="title">Product${arrow('title')}</th><th class="num" data-k="price">Our price${arrow('price')}</th>` +
     sites.map(s => `<th class="num nosort">${esc(s)}</th>`).join('') +
     `<th class="num nosort">Lowest</th><th data-k="gap">Gap to lowest${arrow('gap')}</th></tr></thead><tbody>`;
@@ -644,15 +727,24 @@ function renderProducts() {
         if (m.original && m.original > m.price) subs.push(`was <s>${money(m.original)}</s> −${Math.round((1 - m.price / m.original) * 100)}%`);
         if (m.seller) subs.push(`<span title="Seller on ${esc(s)}">${esc(trunc(m.seller, 22))}</span>`);
         if (m.in_stock === false) subs.push('<span class="tag oos">out of stock</span>');
-        return `<td class="num ${f.bad ? 'bad' : ''} ${!f.bad && m.price === d.low ? 'low' : ''}"><a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(m.name ? 'Matched: ' + m.name : 'Open on ' + s)}">${price}</a>${mark}${subs.map(x => `<small class="sub">${x}</small>`).join('')}${ovBtn(r, s, f)}</td>`;
+        return `<td class="num ${f.bad ? 'bad' : ''} ${!f.bad && m.price === d.low ? 'low' : ''}"><a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(m.name ? 'Matched: ' + m.name : 'Open on ' + s)}">${price}</a>${mark}${howTag(m)}${subs.map(x => `<small class="sub">${x}</small>`).join('')}${ovBtn(r, s, f)}${naBtn(r, s, m)}</td>`;
       }
       const er = (r.errors || {})[s];
+      const pl = (r.possible || {})[s] || [];
+      if (pl.length) return `<td class="num maybe">` + pl.map(pm => {
+        const k = itemKey(r, s, pm);
+        return `<label class="pick" title="${esc('Possible match: ' + pm.name + ' (' + pm.reason + ')')}"><input type="checkbox" data-sel="${esc(k)}" ${SEL.has(k) ? 'checked' : ''} aria-label="Select ${esc(s)} listing ${esc(pm.name)}"><span>≈ ${money(pm.price)}?</span></label><small class="sub">${esc(trunc(pm.reason, 48))}</small>`;
+      }).join('') + `<a href="#" data-pics="${esc(String(r.ID))}" class="sub" style="font-size:12px">Pictures</a></td>`;
       if (er && er.startsWith('waiting')) return `<td class="num errcell" title="${esc(er)}">⏳ later</td>`;
       if (er) return `<td class="num errcell" title="${esc(s + ' not checked: ' + er)}">⚠ not checked</td>`;
       return `<td class="num">—</td>`;
     }).join('');
     let lowCell, gapCell;
-    if (d.status === 'Not found') {
+    if (d.status === 'Not found' && Object.values(r.possible || {}).some(l => l && l.length)) {
+      lowCell = '<td class="num">—</td>';
+      const ps = Object.keys(r.possible).filter(k => (r.possible[k] || []).length);
+      gapCell = `<td class="gapcell"><span class="nf">Possible match</span><small>Close listing on ${esc(listJoin(ps))}, not sure enough to compare. Tick it and press Confirm selected, or <a href="#" data-pics="${esc(String(r.ID))}">compare pictures</a>.</small></td>`;
+    } else if (d.status === 'Not found') {
       lowCell = '<td class="num">—</td>';
       gapCell = `<td class="gapcell"><span class="nf">Not found</span><small>${esc(noteFor(r, d, sites))}</small></td>`;
     } else {
@@ -666,7 +758,9 @@ function renderProducts() {
     const title = r.Link ? `<a href="${esc(r.Link)}" target="_blank" rel="noopener" title="Open on our site">${esc(r.Title)}</a>` : esc(r.Title);
     const ours = `<td class="num">${money(r.Price)}${r.Original && r.Original > r.Price ? `<small class="sub">was <s>${money(r.Original)}</s></small>` : ''}</td>`;
     const opens = [r.Link ? `<a class="o-ours" href="${esc(r.Link)}" target="_blank" rel="noopener" title="Open on mobilemandu.com">Ours</a>` : '']
-      .concat(sites.map(st => { const m = (r.matches || {})[st]; return m && m.url ? `<a class="${OPEN_CLS[st] || ''}" href="${esc(m.url)}" target="_blank" rel="noopener" title="Open on ${esc(st)}">${esc(SHORT[st] || st)}</a>` : ''; })).join('');
+      .concat(sites.map(st => { const m = (r.matches || {})[st]; return m && m.url ? `<a class="${OPEN_CLS[st] || ''}" href="${esc(m.url)}" target="_blank" rel="noopener" title="Open on ${esc(st)}">${esc(SHORT[st] || st)}</a>` : ''; })).join('')
+      + (Object.keys(r.matches || {}).length || Object.values(r.possible || {}).some(l => l && l.length)
+         ? `<button class="pics" type="button" data-pics="${esc(String(r.ID))}" title="See our product and the competitor listings side by side">Pictures</button>` : '');
     return `<tr class="${cls}"><td class="title">${title}<small>${esc(r.Category)}${r.Brand ? ' · ' + esc(r.Brand) : ''}</small><div class="opens" aria-label="Open this product on each site">${opens}</div></td>${ours}${cells}${lowCell}${gapCell}</tr>`;
   }).join('') + '</tbody></table>';
   wrap.innerHTML = html;
@@ -674,6 +768,139 @@ function renderProducts() {
   $('pager').innerHTML = `<span>${(page * PAGE + 1).toLocaleString('en-IN')}–${(page * PAGE + shown.length).toLocaleString('en-IN')} of ${list.length.toLocaleString('en-IN')}</span>` +
     (pages > 1 ? `<button class="btn small" type="button" data-pg="-1" ${page === 0 ? 'disabled' : ''}>Previous</button><button class="btn small" type="button" data-pg="1" ${page >= pages - 1 ? 'disabled' : ''}>Next</button>` : '');
 }
+
+/* ---------- staff decisions: confirm / not the same / not accurate ---------- */
+const ITEMS = new Map();   // key -> item, rebuilt with each render
+function itemKey(r, s, m) {
+  const k = `${r.ID}|${s}|${m.url}`;
+  ITEMS.set(k, {id: String(r.ID), site: s, url: m.url, name: m.name || '', price: m.price, image: m.image || null, title: r.Title});
+  return k;
+}
+const whyOf = reason => /model code|model number/.test(reason) ? 'code' : /partly match/.test(reason) ? 'words' : /price far/.test(reason) ? 'pricefar' : 'other';
+function possibleItems(x) {
+  /* the listings that make this row a possible match, after the site/reason filters */
+  const fs = $('fSite').value, fw = $('fWhy').value, out = [];
+  for (const [s, list] of Object.entries(x.r.possible || {}))
+    for (const pm of list || []) if ((!fs || fs === s) && (!fw || fw === whyOf(pm.reason || ''))) out.push({key: itemKey(x.r, s, pm), kind: 'possible'});
+  for (const [s, f] of Object.entries(x.d.flags))
+    if (f.bad && (!fs || fs === s) && (!fw || fw === 'wrongprice')) out.push({key: itemKey(x.r, s, x.r.matches[s]), kind: 'wrongprice'});
+  return out;
+}
+function renderBulk() {
+  const sites = (S.job.settings && S.job.settings.sites) || S.defaults.sites || [];
+  const fs = $('fSite');
+  if (fs.options.length !== sites.length + 1) fs.innerHTML = '<option value="">All sites</option>' + sites.map(x => `<option>${esc(x)}</option>`).join('');
+  $('bulk').hidden = !(filter === 'possible' || SEL.size);
+  $('bulkCount').textContent = SEL.size ? `${SEL.size} listing${SEL.size === 1 ? '' : 's'} selected` : 'Tick listings to confirm or reject them';
+  $('bulkOk').disabled = $('bulkNo').disabled = !SEL.size;
+}
+let lastUndo = [];
+function toast(text, ids) {
+  lastUndo = ids || [];
+  $('toastText').textContent = text; $('toastUndo').hidden = !lastUndo.length; $('toast').hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { $('toast').hidden = true; }, 9000);
+}
+async function decide(action, items, message) {
+  if (!items.length) return;
+  try {
+    const j = await api('/api/decide', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action, items})});
+    toast(message || 'Saved', j.log_ids);
+    for (const it of items) SEL.delete(`${it.id}|${it.site}|${it.url}`);
+    await poll(); render(true);
+  } catch (x) { toast('Could not save: ' + x.message, []); }
+}
+async function bulk(kind) {
+  const chosen = [...SEL.keys()].map(k => ITEMS.get(k)).filter(Boolean);
+  const isWrongPrice = it => { const x = ALL.find(a => String(a.r.ID) === it.id); const m = x && (x.r.matches || {})[it.site]; return m && m.url === it.url; };
+  const wp = chosen.filter(isWrongPrice), po = chosen.filter(it => !isWrongPrice(it));
+  if (kind === 'ok') {
+    if (po.length) await decide('confirm', po, `Confirmed ${po.length} match${po.length === 1 ? '' : 'es'}: now in the comparison`);
+    if (wp.length) await decide('price_ok', wp, `Using ${wp.length} price${wp.length === 1 ? '' : 's'} that looked wrong`);
+  } else {
+    if (po.length) await decide('reject', po, `${po.length} listing${po.length === 1 ? '' : 's'} marked not the same: won't be suggested again`);
+    if (wp.length) await decide('not_accurate', wp, `${wp.length} wrong match${wp.length === 1 ? '' : 'es'} removed`);
+  }
+  SEL.clear(); render(true);
+}
+$('bulkOk').onclick = () => bulk('ok');
+$('bulkNo').onclick = () => bulk('no');
+$('selNone').onclick = () => { SEL.clear(); render(true); };
+$('selAll').onclick = () => {
+  for (const x of ALL) if (tabOfX(x) === 'possible' || filter !== 'possible') {
+    const q = $('q').value.trim().toLowerCase(), fc = $('fCat').value, fb = $('fBrand').value;
+    if (filter !== 'all' && tabOfX(x) !== filter) continue;
+    if (fc && x.r.Category !== fc) continue; if (fb && x.r.Brand !== fb) continue;
+    if (q && !(x.r.Title + ' ' + x.r.Brand + ' ' + x.r.Category).toLowerCase().includes(q)) continue;
+    for (const it of possibleItems(x)) SEL.set(it.key, true);
+  }
+  render(true);
+};
+for (const id of ['fSite', 'fWhy']) $(id).addEventListener('input', () => { page = 0; render(); });
+$('toastUndo').onclick = async () => {
+  if (!lastUndo.length) return;
+  try { await api('/api/decide', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'undo', log_ids: lastUndo})});
+    toast('Undone', []); await poll(); render(true); if (view === 'health') loadDecisions(); } catch (x) { toast('Could not undo: ' + x.message, []); }
+};
+document.addEventListener('change', e => {
+  const c = e.target.closest('[data-sel]'); if (!c) return;
+  if (c.checked) SEL.set(c.dataset.sel, true); else SEL.delete(c.dataset.sel);
+  renderBulk();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  e.preventDefault();
+  const it = ITEMS.get(b.dataset.item); if (!it) return;
+  const act = b.dataset.act;
+  const msg = {confirm: 'Confirmed: now in the comparison', reject: "Marked not the same: won't be suggested again",
+               not_accurate: 'Match removed: this listing will not be used for this product again', price_ok: 'Using that price'}[act];
+  decide(act, [it], msg).then(() => { if (!$('picModal').hidden) openPics(it.id); });
+});
+
+/* ---------- picture comparison ---------- */
+const imgTag = (src, alt) => src
+  ? `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nopic',textContent:'Picture not available'}))">`
+  : '<span class="nopic">No picture</span>';
+let picReturn = null;
+function openPics(id) {
+  const x = ALL.find(a => String(a.r.ID) === String(id));
+  if (!x) return;
+  const r = x.r, cards = [];
+  cards.push(`<div class="pcard ours"><div class="who">Mobilemandu (ours)</div><div class="pic">${imgTag(r.Image, r.Title)}</div>
+    <div class="nm">${esc(r.Title)}</div><div class="pr">Rs ${money(r.Price)}</div>${r.Link ? `<a class="go" href="${esc(r.Link)}" target="_blank" rel="noopener">Open on our site ↗</a>` : ''}</div>`);
+  const card = (site, m, why, ok, acts) => `<div class="pcard"><div class="who"><i class="dot" style="background:var(${({Hukut: '--c-hukut', Daraz: '--c-daraz', 'GBN Store': '--c-gbn'})[site] || '--ink-2'})"></i>${esc(site)}</div>
+    <div class="pic">${imgTag(m.image, m.name || site)}</div><div class="nm">${esc(m.name || '')}</div>
+    <div class="pr">Rs ${money(m.price)}${m.original && m.original > m.price ? ` <small class="sub" style="display:inline">was <s>${money(m.original)}</s></small>` : ''}</div>
+    ${m.seller ? `<small class="sub">Seller: ${esc(m.seller)}</small>` : ''}${m.in_stock === false ? '<span class="tag oos">out of stock</span>' : ''}
+    <div class="why ${ok ? 'okm' : ''}">${esc(why)}</div><div class="acts">${acts || ''}</div><a class="go" href="${esc(m.url)}" target="_blank" rel="noopener">Open on ${esc(site)} ↗</a></div>`;
+  for (const [site, m] of Object.entries(r.matches || {})) {
+    const f = x.d.flags[site] || {};
+    const k = itemKey(r, site, m);
+    const label = m.how === 'approved' ? 'Confirmed by staff' : m.how === 'auto' ? 'Auto-matched by the checklist' : 'Matched: same product';
+    cards.push(card(site, m, f.bad ? `${label}, but the price looks wrong (${fmtRatio(f.ratio)}% of ours)` : label, !f.bad,
+      (f.bad ? `<button class="btn small good" type="button" data-act="price_ok" data-item="${esc(k)}">Use this price</button>` : '') +
+      `<button class="btn small warnb" type="button" data-act="not_accurate" data-item="${esc(k)}">Not accurate</button>`));
+  }
+  for (const [site, list] of Object.entries(r.possible || {})) for (const m of list || []) {
+    const k = itemKey(r, site, m);
+    cards.push(card(site, m, 'Possible match: ' + m.reason, false,
+      `<button class="btn small good" type="button" data-act="confirm" data-item="${esc(k)}">Confirm match</button>` +
+      `<button class="btn small warnb" type="button" data-act="reject" data-item="${esc(k)}">Not the same</button>`));
+  }
+  $('picTitle').textContent = r.Title;
+  $('picGrid').innerHTML = cards.join('');
+  $('picNote').textContent = Object.keys(r.possible || {}).length
+    ? 'Possible matches are not used for prices until someone confirms them. Confirm match puts the listing into the comparison now and on every future run. Not the same hides it for good. Both can be undone.'
+    : 'Pictures come from each website. A missing picture means the site did not provide one. Not accurate removes a wrong match for good (it can be undone).';
+  picReturn = document.activeElement;
+  $('picModal').hidden = false; $('picClose').focus();
+}
+function closePics() { $('picModal').hidden = true; if (picReturn) picReturn.focus(); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pics]');
+  if (b) { e.preventDefault(); openPics(b.dataset.pics); return; }
+  if (e.target.id === 'picModal' || e.target.id === 'picClose') closePics();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('picModal').hidden) closePics(); });
 
 /* ---------- charts ---------- */
 const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -896,6 +1123,9 @@ function renderHealth() {
   $('healthChecks').innerHTML = res ? group('Scraper checks', res.checks) : '<p class="hint">Press "Check the scrapers" to test every site. It takes about 30 seconds and makes only a few requests.</p>';
   const hr = (S.job || {}).health_run || [];
   $('healthRun').innerHTML = hr.length ? group(`From the last price check (${S.job.finished || ''})`, hr) : '';
+  const la = (S.health || {}).learned || {};
+  const laTxt = Object.entries(la).map(([b, ws]) => `<b>${esc(b)}</b> = ${ws.map(esc).join(', ')}`).join(' · ');
+  $('learnedNames').innerHTML = laTxt ? `<h3>Brand names learned from our catalogue</h3><p class="intro">Shops often write a sub-brand instead of the maker. These were learned automatically from our own product titles and are used when searching and matching: ${laTxt}</p>` : '';
   const pr = (S.csv || {}).problems || [];
   $('ownProblems').innerHTML = pr.length ? `<h3>Problems on our own website (${pr.length})</h3><div class="tablewrap"><table><thead><tr><th class="nosort">Product</th><th class="nosort">Problem</th></tr></thead><tbody>` +
     pr.map(p => `<tr><td class="title"><a href="${esc(p.Link)}" target="_blank" rel="noopener">${esc(p.Title)}</a></td><td>${esc(p.problem)}</td></tr>`).join('') + '</tbody></table></div>' : '';
@@ -908,13 +1138,33 @@ function render(force) {
   renderMeta();
   renderHealthIfOpen();
   const sig = JSON.stringify([view, rows.length, rowRev, filter, sortKey, sortDir, page, RULES.thr, RULES.minPct, RULES.maxPct, OV,
-    $('q').value, $('fCat').value, $('fBrand').value, $('fIgn').checked, $('cCat').value, $('cBrand').value, $('dbMode').value, $('dbN').value,
+    $('q').value, $('fCat').value, $('fBrand').value, $('fIgn').checked, $('fSite').value, $('fWhy').value, SEL.size, $('cCat').value, $('cBrand').value, $('dbMode').value, $('dbN').value,
     (S.job.settings || {}).sites, !!S.csv]);
   if (!force && sig === lastSig) return;
   lastSig = sig;
   rebuild();
   if (view === 'products') renderProducts(); else if (view === 'charts') renderCharts();
 }
+async function loadDecisions() {
+  try {
+    const j = await api('/api/decisions');
+    const word = {confirm: 'Confirmed', reject: 'Not the same', not_accurate: 'Not accurate'};
+    const sm = j.summary || {};
+    $('decList').innerHTML = `<h3>Staff decisions (${sm.approved || 0} confirmed, ${sm.rejected || 0} rejected)</h3>` +
+      (j.log.length ? `<div class="tablewrap"><table class="declist"><thead><tr><th class="nosort">When</th><th class="nosort">Decision</th><th class="nosort">Our product</th><th class="nosort">Their listing</th><th class="nosort"></th></tr></thead><tbody>` +
+        j.log.slice(0, 100).map(e => `<tr class="${e.undone ? 'undone' : ''}"><td>${esc((e.at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(word[e.action] || e.action)}</td>
+          <td>${esc(e.title || ('#' + e.id))}</td><td><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.site)}: ${esc(trunc(e.name || e.url, 60))}</a></td>
+          <td>${e.undone ? 'undone' : `<button class="mini" type="button" data-undo="${e.log_id}">Undo</button>`}</td></tr>`).join('') + '</tbody></table></div>'
+        : '<p class="intro">No decisions yet. Confirm or reject listings in the Possible matches tab, or press Not accurate on a wrong match.</p>');
+  } catch (x) { /* app restarting */ }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-undo]'); if (!b) return;
+  b.disabled = true;
+  try { await api('/api/decide', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'undo', log_ids: [+b.dataset.undo]})});
+    toast('Undone', []); await poll(); render(true); } catch (x) { toast('Could not undo: ' + x.message, []); }
+  loadDecisions();
+});
 function renderHealthIfOpen() { renderHealthBadgeOnly(); if (view === 'health') renderHealth(); }
 function renderHealthBadgeOnly() {
   const all = ((S.health || {}).result ? S.health.result.checks : []).concat((S.job || {}).health_run || []);
@@ -924,6 +1174,7 @@ function renderHealthBadgeOnly() {
 function setView(v) {
   view = v;
   $('viewProducts').hidden = v !== 'products'; $('viewCharts').hidden = v !== 'charts'; $('viewHealth').hidden = v !== 'health';
+  if (v === 'health') loadDecisions();
   for (const b of document.querySelectorAll('.view')) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   render(true);
 }
@@ -945,6 +1196,7 @@ async function poll() {
   if (polling) return; polling = true;
   try {
     S = await api('/api/state');
+    OV = (S.decisions || {}).price || {};
     if (S.job.run_id !== runId || rows.length < S.job.count || (S.job.rev || 0) > rowRev) await fetchRows();
     renderCats(); applyState(); render();
   } catch (e) { /* app stopped or restarting: keep the last view */ }
@@ -1020,8 +1272,10 @@ $('tableWrap').addEventListener('click', e => {
   if (b) {
     const k = b.dataset.ov, [id, site] = [k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1)];
     const x = ALL.find(y => String(y.r.ID) === id), f = x && x.d.flags[site];
-    if (OV[k]) delete OV[k]; else OV[k] = f && f.bad ? 'ok' : 'bad';
-    lsSet('mds_overrides', OV); render();
+    const action = OV[k] ? 'price_reset' : (f && f.bad ? 'price_ok' : 'price_bad');
+    const m = x && (x.r.matches || {})[site];
+    decide(action, [{id, site, url: m ? m.url : '', name: m ? m.name : '', title: x ? x.r.Title : ''}],
+           action === 'price_ok' ? 'Using that price' : action === 'price_bad' ? 'Ignoring that price' : 'Price choice reset');
   }
 });
 $('pager').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (b) { page += parseInt(b.dataset.pg, 10); render(); } });

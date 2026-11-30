@@ -111,6 +111,7 @@ def load_products(delay=0.2, on_progress=None, workers=4):
             "Listed Original": orig or None,
             "Category": it.get("_cat") or "", "Top Category": it.get("_top") or "",
             "Brand": brand_of.get(pid, ""), "Link": f"{SITE}/products/{it.get('slug')}",
+            "Image": it.get("image_link") or "",
             "Availability": "in stock" if it.get("in_stock") else "out of stock",
             "Status": "Published" if it.get("status") == "publish" else str(it.get("status") or ""),
         })

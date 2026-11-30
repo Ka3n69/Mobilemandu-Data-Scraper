@@ -25,7 +25,7 @@ import compare_prices as cp
 import health
 import mobilemandu_source as mm
 
-VERSION = "2.0.0"
+VERSION = "2.2.0"
 BASE = Path(__file__).resolve().parent
 DATA, REPORTS = BASE / "data", BASE / "reports"
 DATA.mkdir(exist_ok=True)
@@ -37,6 +37,7 @@ META_PATH = DATA / "products_meta.json"
 PROBLEMS_PATH = DATA / "own_problems.json"
 RESULTS_PATH = DATA / "last_results.json"
 CACHE_PATH = DATA / "price_cache.json"
+DECISIONS_PATH = DATA / "decisions.json"   # staff decisions: confirmed / rejected matches, price picks
 REQUIRED_COLUMNS = ["ID", "Title", "Availability", "Price", "Category", "Brand", "Status"]
 SITE_CHOICES = ["Hukut", "Daraz", "GBN Store"]
 DEMO_ALLOWED = os.environ.get("PRICECHECK_DEMO") == "1"   # only for testing the screen without internet
@@ -51,6 +52,28 @@ JOB = {"run_id": 0, "running": False, "stopping": False, "total": 0, "rows": [],
 CONTROL = {}   # site -> "retry" / "skip", set from the page during a run
 LOAD = {"running": False, "done": 0, "total": 0, "label": "", "error": None}
 HEALTH = {"running": False, "result": None, "error": None}
+DEC_LOCK = threading.Lock()
+
+
+def load_decisions():
+    d = {}
+    try:
+        d = json.loads(DECISIONS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    for k in ("approved", "rejected", "price"):
+        d.setdefault(k, {})
+    d.setdefault("log", [])
+    return d
+
+
+DECISIONS = load_decisions()   # the engine reads this live during a run, so it is only ever changed in place
+
+
+def save_decisions():
+    tmp = DECISIONS_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(DECISIONS, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, DECISIONS_PATH)
 
 
 # --------------------------------------------------------------------------- saved state
@@ -152,7 +175,7 @@ def run_job(df, settings):
                      max_age_hours=12.0, force=settings["force"], on_row=on_row, stop=STOP,
                      demo=settings.get("demo", False), on_update=on_update, on_status=on_status,
                      control=CONTROL, site_pace={"Daraz": settings["daraz_pace"]},
-                     cooldown_minutes=settings["cooldown"], stats=stats)
+                     cooldown_minutes=settings["cooldown"], stats=stats, decisions=DECISIONS)
     except Exception as e:  # noqa: BLE001
         error = f"{type(e).__name__}: {e}"
     with LOCK:
@@ -173,7 +196,8 @@ def run_job(df, settings):
     name = f"price_report_{datetime.now():%Y-%m-%d_%H%M}{'_partial' if JOB['partial'] else ''}.xlsx"
     try:
         if rows:
-            valid_rows = cp.apply_validity(rows, settings.get("min_pct", 50), settings.get("max_pct", 200))
+            valid_rows = cp.apply_validity(rows, settings.get("min_pct", 50), settings.get("max_pct", 200),
+                                           dict(DECISIONS.get("price") or {}))
             cp.write_report(valid_rows, str(REPORTS / name), settings["threshold"], settings["sites"],
                             {"Checked at": JOB["finished"], "Sites": ", ".join(settings["sites"]),
                              "Products checked": len(rows),
@@ -204,6 +228,13 @@ def load_job():
     LOAD["running"] = False
 
 
+def learned_aliases():
+    try:
+        return json.loads((DATA / "learned_aliases.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def health_job(sites):
     try:
         res = health.run_health(sites, DATA)
@@ -226,8 +257,9 @@ def api_state():
     return jsonify({"version": VERSION, "csv": csv_info(), "job": job_summary(), "reports": list_reports(),
                     "defaults": {"categories": cp.DEFAULT_CATEGORIES, "sites": SITE_CHOICES,
                                  "daraz_pace": cp.SITE_PACE["Daraz"], "cooldown": cp.COOLDOWN_MINUTES},
+                    "decisions": decisions_summary(),
                     "load": dict(LOAD), "health": {"running": HEALTH["running"], "error": HEALTH["error"],
-                                                   "result": HEALTH["result"]},
+                                                   "result": HEALTH["result"], "learned": learned_aliases()},
                     "demo_allowed": DEMO_ALLOWED})
 
 
@@ -287,6 +319,12 @@ def api_run():
                                    cats, bool(body.get("include_unavailable")), limit)
     if products.empty:
         return jsonify({"error": "No products match those choices."}), 400
+    try:   # learn sub-brand names (Anker = Soundcore, Nothing = CMF...) from our whole catalogue
+        learned = cp.learn_brand_aliases(df)
+        (DATA / "learned_aliases.json").write_text(json.dumps({k: sorted(v) for k, v in learned.items()}, indent=1),
+                                                    encoding="utf-8")
+    except Exception:  # noqa: BLE001  learning is a bonus, never a reason to stop
+        pass
     settings = {"sites": sites, "categories": cats, "threshold": float(body.get("threshold", 5)),
                 "min_pct": float(body.get("min_pct", 50)), "max_pct": float(body.get("max_pct", 200)),
                 "delay": max(0.5, float(body.get("delay", 1))), "force": bool(body.get("force")),
@@ -315,6 +353,186 @@ def api_stop():
             JOB["stopping"] = True
             STOP.set()
     return jsonify({"ok": True})
+
+
+# --------------------------------------------------------------------------- staff decisions
+def _now():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _row_index(pid):
+    for i, r in enumerate(JOB["rows"]):
+        if str(r.get("ID")) == str(pid):
+            return i
+    return None
+
+
+def _touch(i):
+    JOB["rev"] += 1
+    JOB["row_rev"][i] = JOB["rev"]
+
+
+def _same(a, b):
+    return cp.norm_url(a) == cp.norm_url(b)
+
+
+MATCH_FIELDS = ("price", "original", "url", "seller", "in_stock", "name", "image", "how", "note")
+
+
+def _apply(action, it, log_entry):
+    """Change decisions + the open report for one listing. Called with LOCK and DEC_LOCK held."""
+    pid, site, url = str(it["id"]), it["site"], it.get("url") or ""
+    key = f"{pid}|{site}"
+    i = _row_index(pid)
+    row = JOB["rows"][i] if i is not None else None
+    if action == "confirm":
+        item = None
+        if row:
+            for x in (row.get("possible") or {}).get(site, []) or []:
+                if _same(x.get("url"), url):
+                    item = x
+            m = (row.get("matches") or {}).get(site)
+            if item is None and m and _same(m.get("url"), url):
+                item = m
+        item = dict(item or it)
+        log_entry.update(prev_approved=DECISIONS["approved"].get(key), was_possible=item,
+                         prev_match=(row.get("matches") or {}).get(site) if row else None)
+        DECISIONS["approved"][key] = {"url": url, "name": item.get("name") or it.get("name") or "",
+                                      "price": item.get("price") or it.get("price"), "image": item.get("image"),
+                                      "at": _now()}
+        DECISIONS["rejected"][key] = [x for x in DECISIONS["rejected"].get(key, []) if not _same(x.get("url"), url)]
+        if not DECISIONS["rejected"][key]:
+            del DECISIONS["rejected"][key]
+        if row:
+            poss = row.setdefault("possible", {})
+            poss[site] = [x for x in poss.get(site, []) or [] if not _same(x.get("url"), url)]
+            row.setdefault("matches", {})[site] = {**{k: item.get(k) for k in MATCH_FIELDS}, "url": url,
+                                                   "how": "approved", "note": "confirmed by staff"}
+            _touch(i)
+    elif action in ("reject", "not_accurate"):
+        item = dict(it)
+        if row:
+            m = (row.get("matches") or {}).get(site)
+            if action == "not_accurate" and m and _same(m.get("url"), url):
+                item = dict(m)
+                del row["matches"][site]
+            poss = row.setdefault("possible", {})
+            for x in poss.get(site, []) or []:
+                if _same(x.get("url"), url):
+                    item = dict(x)
+            poss[site] = [x for x in poss.get(site, []) or [] if not _same(x.get("url"), url)]
+            _touch(i)
+        log_entry.update(prev_approved=DECISIONS["approved"].get(key), item=item)
+        if DECISIONS["approved"].get(key) and _same(DECISIONS["approved"][key].get("url"), url):
+            del DECISIONS["approved"][key]
+        lst = DECISIONS["rejected"].setdefault(key, [])
+        if not any(_same(x.get("url"), url) for x in lst):
+            lst.append({"url": url, "name": item.get("name") or "", "price": item.get("price"), "at": _now(),
+                        "was": "match" if action == "not_accurate" else "possible"})
+    elif action in ("price_ok", "price_bad", "price_reset"):
+        log_entry.update(prev_price=DECISIONS["price"].get(key))
+        if action == "price_reset":
+            DECISIONS["price"].pop(key, None)
+        else:
+            DECISIONS["price"][key] = "ok" if action == "price_ok" else "bad"
+        if i is not None:
+            _touch(i)
+
+
+def _undo(entry):
+    pid, site, url = str(entry["id"]), entry["site"], entry.get("url") or ""
+    key = f"{pid}|{site}"
+    i = _row_index(pid)
+    row = JOB["rows"][i] if i is not None else None
+    a = entry["action"]
+    if a == "confirm":
+        if entry.get("prev_approved"):
+            DECISIONS["approved"][key] = entry["prev_approved"]
+        else:
+            DECISIONS["approved"].pop(key, None)
+        if row:
+            m = (row.get("matches") or {}).get(site)
+            if m and _same(m.get("url"), url) and m.get("how") == "approved":
+                del row["matches"][site]
+                if entry.get("prev_match"):
+                    row["matches"][site] = entry["prev_match"]
+                item = entry.get("was_possible") or m
+                if not entry.get("prev_match") or not _same(entry["prev_match"].get("url"), url):
+                    row.setdefault("possible", {}).setdefault(site, []).insert(
+                        0, {**item, "reason": item.get("reason") or "confirmed, then undone"})
+            _touch(i)
+    elif a in ("reject", "not_accurate"):
+        DECISIONS["rejected"][key] = [x for x in DECISIONS["rejected"].get(key, []) if not _same(x.get("url"), url)]
+        if not DECISIONS["rejected"][key]:
+            del DECISIONS["rejected"][key]
+        if entry.get("prev_approved"):
+            DECISIONS["approved"][key] = entry["prev_approved"]
+        item = entry.get("item") or {}
+        if row and item:
+            if a == "not_accurate":
+                row.setdefault("matches", {})[site] = {k: item.get(k) for k in MATCH_FIELDS}
+            else:
+                row.setdefault("possible", {}).setdefault(site, []).insert(0, item)
+            _touch(i)
+    elif a.startswith("price_"):
+        if entry.get("prev_price"):
+            DECISIONS["price"][key] = entry["prev_price"]
+        else:
+            DECISIONS["price"].pop(key, None)
+        if i is not None:
+            _touch(i)
+
+
+@app.route("/api/decide", methods=["POST"])
+def api_decide():
+    """Staff decisions. body: {action: confirm | reject | not_accurate | price_ok | price_bad | price_reset,
+    items: [{id, site, url, name, price, image, title}]}  or  {action: "undo", log_ids: [..]}"""
+    body = request.get_json(silent=True) or {}
+    action = body.get("action")
+    done = []
+    with LOCK, DEC_LOCK:
+        if action == "undo":
+            ids = set(body.get("log_ids") or [])
+            for e in DECISIONS["log"]:
+                if e["log_id"] in ids and not e.get("undone"):
+                    _undo(e)
+                    e["undone"] = _now()
+                    done.append(e["log_id"])
+        elif action in ("confirm", "reject", "not_accurate", "price_ok", "price_bad", "price_reset"):
+            items = [x for x in (body.get("items") or []) if x.get("id") is not None and x.get("site") in SITE_CHOICES]
+            if not items:
+                return jsonify({"error": "Nothing selected."}), 400
+            next_id = max([e["log_id"] for e in DECISIONS["log"]] or [0]) + 1
+            for it in items:
+                entry = {"log_id": next_id, "action": action, "id": str(it["id"]), "site": it["site"],
+                         "url": it.get("url") or "", "name": it.get("name") or "", "title": it.get("title") or "",
+                         "at": _now()}
+                _apply(action, it, entry)
+                DECISIONS["log"].append(entry)
+                done.append(next_id)
+                next_id += 1
+            DECISIONS["log"] = DECISIONS["log"][-3000:]
+        else:
+            return jsonify({"error": "Unknown action."}), 400
+        save_decisions()
+    save_results()
+    return jsonify({"ok": True, "log_ids": done, "summary": decisions_summary()})
+
+
+def decisions_summary():
+    return {"price": dict(DECISIONS.get("price") or {}),
+            "approved": len(DECISIONS.get("approved") or {}),
+            "rejected": sum(len(v) for v in (DECISIONS.get("rejected") or {}).values())}
+
+
+@app.route("/api/decisions")
+def api_decisions():
+    """Recent decisions for the Health page (newest first), with undo."""
+    with DEC_LOCK:
+        log = [e for e in reversed(DECISIONS["log"]) if not e["action"].startswith("price_")][:300]
+        return jsonify({"log": [{k: e.get(k) for k in ("log_id", "action", "id", "site", "url", "name", "title", "at",
+                                                       "undone")} for e in log],
+                        "summary": decisions_summary()})
 
 
 @app.route("/api/site-control", methods=["POST"])
@@ -373,7 +591,7 @@ def download():
     thr = float(body.get("threshold", request.args.get("threshold", settings.get("threshold", 5.0))))
     min_pct = float(body.get("min_pct", settings.get("min_pct", 50)))
     max_pct = float(body.get("max_pct", settings.get("max_pct", 200)))
-    overrides = body.get("overrides") or {}
+    overrides = dict(DECISIONS.get("price") or {})   # shared price picks, the same for everyone
     rows = cp.apply_validity(rows, min_pct, max_pct, overrides)
     name = f"price_report_{datetime.now():%Y-%m-%d_%H%M}.xlsx"
     path = DATA / "_download.xlsx"

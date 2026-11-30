@@ -41,7 +41,69 @@ DEFAULT_CATEGORIES = [
 GENERIC_BRANDS = {"other accessories", "cover and cases", "", "nan", "no brand", "nobrand", "generic"}
 # Our brand field vs how shops write it (compared without spaces): Redmi/POCO phones are sold as Xiaomi too
 BRAND_ALIASES = {"xiaomi": {"redmi", "poco", "mi"}, "redmi": {"xiaomi"}, "poco": {"xiaomi"},
-                 "aiplus": {"ai+"}, "blackdecker": {"black+decker"}}
+                 "aiplus": {"ai+"}, "blackdecker": {"black+decker"},
+                 # sub-brands that shops often write instead of the maker's name
+                 "anker": {"soundcore", "eufy", "nebula"}, "nothing": {"cmf"}, "cmf": {"nothing"},
+                 "apple": {"iphone", "ipad", "macbook", "airpods", "imac"}, "samsung": {"galaxy"},
+                 "realme": {"narzo"}, "vivo": {"iqoo"}, "iqoo": {"vivo"}}
+LEARNED_ALIASES = {}   # filled from our own catalogue by learn_brand_aliases()
+KNOWN_BRANDS = set()   # every brand in our catalogue (compact), also filled by learn_brand_aliases()
+# Our categories whose products are accessories (a case is never the phone it fits)
+ACCESSORY_CATEGORIES = {"cover/ case", "cover/case", "charger", "data cable", "stand", "screen protector",
+                        "strap", "watch strap", "adapter", "cable"}
+_NOT_ALIAS = {"the", "new", "for", "with", "and", "smart", "mini", "pro", "max", "ultra", "wireless", "bluetooth",
+              "portable", "electric", "digital", "automatic", "single", "double", "front", "top", "inch", "liter",
+              "litre", "ltr", "watt", "ton", "kg", "led", "qled", "oled", "fan", "tv", "type", "usb", "fast", "magnetic",
+              "stainless", "steel", "gaming", "true", "kids", "air", "power", "dual", "multi", "home",
+              # product words are never a brand
+              "desk", "table", "wall", "ceiling", "stand", "show", "showcase", "tube", "tubes", "fin", "fold", "flip",
+              "web", "motion", "extreme", "eva", "cable", "charger", "speaker", "watch", "phone", "laptop", "tablet",
+              "earbuds", "buds", "headphone", "headphones", "heater", "cooler", "kettle", "iron", "mixer", "grinder",
+              "cooker", "oven", "fridge", "refrigerator", "freezer", "washing", "machine", "chimney", "hood", "solar",
+              "water", "oil", "room", "extension", "cord", "plate", "glass", "bottle", "flask", "bag", "backpack",
+              "combo", "offer", "set", "kit", "pack", "camera", "light", "lamp", "bulb", "mouse", "keyboard"}
+
+
+def learn_brand_aliases(df, min_count=2):
+    """Learn sub-brand names from OUR catalogue: a word that starts several titles of one brand and never
+    appears in any other brand's titles (our Anker products start with 'Soundcore', Acer ones with 'Nitro').
+    Stored in LEARNED_ALIASES and used for brand checks and searches. Returns the learned map."""
+    from collections import Counter, defaultdict
+    generic = {_compact(g) for g in GENERIC_BRANDS} | {"otheraccessories", "coverandcases"}
+    first_by_brand = defaultdict(Counter)
+    words_by_brand = defaultdict(set)
+    for _, r in df.iterrows():
+        b = _compact(r.get("Brand", ""))
+        if not b or b in generic:
+            continue
+        toks = norm_tokens(strip_spec(r.get("Title", "")))
+        words_by_brand[b] |= {_compact(t) for t in toks}
+        toks = [t for t in toks if not any(ch.isdigit() for ch in t)]
+        if toks:
+            first_by_brand[b][_compact(toks[0])] += 1
+    learned = {}
+    for b, cnt in first_by_brand.items():
+        for w, n in cnt.items():
+            if (n < min_count or len(w) < 3 or w == b or w in b or b in w or w in _NOT_ALIAS
+                    or any(w in other_words for ob, other_words in words_by_brand.items() if ob != b)):
+                continue
+            learned.setdefault(b, set()).add(w)
+    LEARNED_ALIASES.clear()
+    LEARNED_ALIASES.update(learned)
+    KNOWN_BRANDS.clear()
+    KNOWN_BRANDS.update(b for b in words_by_brand if len(b) >= 3)
+    return learned
+
+
+def brand_names(brand, learned=True):
+    """Every way a shop may write our brand: itself, known sub-brands, learned ones."""
+    b = _compact(brand)
+    return {b} | BRAND_ALIASES.get(b, set()) | (LEARNED_ALIASES.get(b, set()) if learned else set())
+
+
+def is_accessory(title, category=""):
+    return (str(category).strip().lower() in ACCESSORY_CATEGORIES
+            or any(t in ACCESSORY_WORDS for t in norm_tokens(title)))
 
 # Search URL templates. Daraz uses its JSON catalog endpoint. The Hukut and Jeeven
 # URLs are best guesses: open each site, search for a phone, and if the address bar
@@ -49,7 +111,7 @@ BRAND_ALIASES = {"xiaomi": {"redmi", "poco", "mi"}, "redmi": {"xiaomi"}, "poco":
 SITES = {
     "Daraz":  "https://www.daraz.com.np/catalog/?ajax=true&q={q}",
     "Hukut":  "https://hukut.com/search/{q}",   # not used: Hukut is read via its sitemap + product pages
-    "GBN Store": "https://gbnstore.com/search?q={q}",  # not used: GBN is read via its sitemap + product pages
+    "GBN Store": "https://gbn.store/search?q={q}",  # not used: GBN is read via its sitemap + product pages
     "Jeeven": "https://jeeven.com/search?q={q}",
 }
 HEADERS = {
@@ -78,6 +140,11 @@ class Candidate:
     original: float = None  # price before discount, when the site shows one
     seller: str = None      # who sells it (Daraz marketplace sellers)
     in_stock: bool = None   # None = the site does not say
+    image: str = None       # picture of the listing, when the site gives one
+    brand: str = None       # brand the shop files it under (Daraz), when known
+    category: str = None    # the shop's category for it ("Mobile Phones"; Daraz: "daraz:<category number>")
+    how: str = None         # None = sure match; "auto" = matched by the checklist; "approved" = confirmed by staff
+    note: str = None        # extra explanation shown with the price
 
 
 # --------------------------------------------------------------------------- parsing helpers
@@ -201,13 +268,27 @@ def _compact(x):
     return re.sub(r"[^a-z0-9+]", "", str(x).lower())
 
 
-def brand_ok(ours_brand, cand_name):
+def brand_ok(ours_brand, cand_name, cand_brand=None):
     brand = str(ours_brand).lower().strip()
     if brand in GENERIC_BRANDS or _compact(brand) in GENERIC_BRANDS:
         return True
+    b = _compact(brand)
+    names = brand_names(brand)
+    cb = _compact(cand_brand) if cand_brand else ""
+    if cb and cb not in {_compact(g) for g in GENERIC_BRANDS} | {"nobrand", "generic", "oem"}:
+        # the shop says which brand it is: trust that over words in the title
+        return cb in names or b in brand_names(cb, learned=False) or cb in b or b in cb
     toks, comp = set(norm_tokens(cand_name)), _compact(cand_name)
-    names = {_compact(brand)} | BRAND_ALIASES.get(_compact(brand), set())
-    return any(n in toks or (len(n) >= 3 and n in comp) for n in names)
+    hit = lambda ns: any(n in toks or (len(n) >= 3 and n in comp) for n in ns)
+    if hit(brand_names(brand, learned=False)):
+        return True
+    # a learned alias only counts when the listing STARTS with it and names no other brand we know
+    # ("Meridia 48 Inch Ceiling Fan" is CG; "Hitech Desk Fan" is not)
+    first = _compact((norm_tokens(cand_name) or [""])[0])
+    if first in LEARNED_ALIASES.get(b, set()):
+        others = {k for k in KNOWN_BRANDS if k != b and k not in names and len(k) >= 4}
+        return not any(k in toks or k in comp for k in others)
+    return False
 
 
 def has_code(code, cand_tokens, cand_compact):
@@ -217,21 +298,142 @@ def has_code(code, cand_tokens, cand_compact):
     return bool(re.search(rf"(?<![0-9]){re.escape(code)}(?![0-9])", cand_compact)) and not code.isdigit()
 
 
-def match_score(ours_title, ours_brand, cand_name):
-    """0..1 score, or 0 if the candidate is definitely a different product."""
+# ---- kind of item: a phone is never compared with a case, a fan heater never with a fan
+ITEM_KINDS = [   # checked in order: accessories first, specific before general
+    ("induction", r"induction|cooktop|gas stove|cooking range"),
+    ("showcase", r"show ?cases?|display (?:fridge|cooler)|visi ?cooler"),
+    ("flask", r"\bflasks?\b|\bbottles?\b|tumblers?"),
+    ("phone cooler", r"phone cooler|cooling fan for (?:mobile|phone)|fan cooling"),
+    ("writing pad", r"writing (?:tablet|pad|board)|lcd writing"),
+    ("stand", r"\bstands?\b|\bholders?\b|tripods?|selfie stick"),
+    ("mouse pad", r"mouse ?pads?"),
+    ("dishwasher", r"dish ?washers?"),
+    ("pressure cooker", r"pressure ?cookers?"),
+    ("air cooler", r"air ?coolers?"),
+    ("purifier", r"purifiers?"),
+    ("water dispenser", r"water dispensers?|\bdispensers?\b"),
+    ("air fryer", r"air ?fryers?"),
+    ("screen protector", r"screen ?protector|tempered ?glass|\bprotectors?\b|hydrogel|lens protector"),
+    ("case", r"\b(?:cases?|covers?|pouch|sleeve|back ?cover)\b"),
+    ("strap", r"\bstraps?\b"),
+    ("power bank", r"power ?banks?"),
+    ("charger", r"\b(?:chargers?|adapters?|adaptors?|charging (?:dock|station))\b"),
+    ("cable", r"\b(?:cables?|cords?|converters?|connectors?)\b"),
+    ("water heater", r"geyser|water heater"),
+    ("heater", r"\bheaters?\b|\bradiator\b"),
+    ("fan", r"\bfans?\b"),
+    ("air conditioner", r"air ?conditioners?|\bac\b"),
+    ("freezer", r"\bfreezers?\b"),
+    ("refrigerator", r"refrigerators?|\bfridges?\b"),
+    ("washing machine", r"washing ?machines?|\bwashers?\b"),
+    ("rice cooker", r"rice ?cookers?"),
+    ("kettle", r"\bkettles?\b"),
+    ("iron", r"\b(?:steam |dry )?irons?\b"),
+    ("microwave", r"microwaves?|\bovens?\b|\botg\b"),
+    ("mixer", r"\b(?:mixers?|grinders?|blenders?|juicers?)\b"),
+    ("chimney", r"chimney|\bhoods?\b"),
+    ("vacuum", r"vacuum"),
+    ("grooming", r"trimmers?|shavers?|hair ?dryers?|straighteners?|epilator"),
+    ("camera", r"\bcctv\b|security camera|webcam|dash ?cam|action camera|bullet camera|dome camera|\bcameras?\b"),
+    ("speaker", r"\bspeakers?\b|sound ?bars?|home theat|party box"),
+    ("audio", r"ear ?buds?|ear ?phones?|head ?phones?|head ?sets?|neckband|\btws\b|airpods|\bbuds\b|audio"),
+    ("smartwatch", r"smart ?watch(?:es)?|\bwatch(?:es)?\b|wearables?|fitness band"),
+    ("tv", r"\btvs?\b|televisions?|google tv|smart tv|led tv"),
+    ("monitor", r"\bmonitors?\b"),
+    ("laptop", r"laptops?|notebooks?|macbook|chromebook"),
+    ("tablet", r"tablets?|\bipad\b|\btabs?\b"),
+    ("phone", r"smart ?phones?|mobile ?phones?|\bmobiles\b|feature phones?|\bphones?\b|\biphone\b"),
+    ("microphone", r"microphones?|\bmic\b"), ("light", r"\bbulbs?\b|\bled lights?\b|\blamps?\b"),
+    ("mouse", r"\bmouse\b|\bmice\b"), ("keyboard", r"keyboards?"), ("router", r"routers?|\bwi-?fi\b mesh"),
+    ("printer", r"printers?"), ("projector", r"projectors?"), ("gaming", r"\bconsoles?\b|playstation|xbox|controllers?"),
+]
+DARAZ_KINDS = {}   # Daraz category number -> kind, learned from sure matches (saved as daraz_kinds.json)
+
+
+def kind_of(text):
+    t = str(text or "").lower()
+    for kind, rx in ITEM_KINDS:
+        if re.search(rx, t):
+            return kind
+    return None
+
+
+def _main_part(name):
+    """The item itself, without bundled extras: 'Smart TV with Wall Mount Stand' -> 'Smart TV'."""
+    return re.split(r"\bwith\b|\+|\bfree\b|\bincl|\bplus gift", strip_spec(name), maxsplit=1, flags=re.I)[0]
+
+
+def our_kind(title, category=""):
+    """Kind of OUR product: from our category name, else from the title."""
+    return kind_of(category) or kind_of(_main_part(title))
+
+
+def our_kinds(title, category=""):
+    """Every kind our product could be. Our category and title can disagree (a charger filed under 'Data cable',
+    a case titled 'iPhone 16 Pro Max - Transparent'), so both count."""
+    return {k for k in (kind_of(category), kind_of(_main_part(title))) if k}
+
+
+def listing_kind(name, category=None):
+    """Kind of THEIR listing: the shop's category if it has one, else the model-name part of the title."""
+    if category and str(category).startswith("daraz:"):
+        k = DARAZ_KINDS.get(str(category)[6:])
+        if k:
+            return k
+    elif category:
+        k = kind_of(category)
+        if k:
+            return k
+    return kind_of(_main_part(name))
+
+
+_SERIES_SKIP = {"tv", "ac", "hd", "mp", "kg", "ltr", "usb", "led", "lcd", "pd", "gb", "tb", "mm", "cm", "ram", "rom",
+                "ssd", "otg", "fm", "ip", "no", "uhd", "fhd", "qled", "oled", "ddr", "rtx", "gtx", "hz", "inch", "in",
+                "watt", "ton", "liter", "litre", "mah", "with", "and", "for", "gen", "core", "rx", "cpu", "gpu", "ah",
+                "pcs", "size", "dual", "sim", "type", "upto", "up", "to", "of", "by", "pro", "max", "plus", "note",
+                "watch", "buds", "pad", "tab", "fold", "flip", "nord", "edge", "hot", "smart", "spark", "camon", "pova"}
+
+
+def match_explain(ours_title, ours_brand, cand_name, cand_brand=None, category="", price_ratio=None, cand_category=None):
+    """(score 0..1, reason, hard). reason is None for a clean match. hard=True means definitely another product;
+    hard=False means 'maybe the same product' (shown under Possible matches, never used for prices)."""
     o_tok = model_tokens(ours_title)
     c_tok = model_tokens(cand_name)
     if not o_tok or not c_tok:
-        return 0.0
-    if not brand_ok(ours_brand, cand_name):
-        return 0.0
+        return 0.0, "no model name to compare", True
+    if not brand_ok(ours_brand, cand_name, cand_brand):
+        return 0.0, "different brand", True
+    oks, tk = our_kinds(ours_title, category), listing_kind(cand_name, cand_category)
+    if oks and tk and tk not in oks:
+        return 0.0, f"a different kind of item ({tk}, ours is a {' / '.join(sorted(oks))})", True
+    # our accessory (a case, a charger) against a device costing several times more: the device itself
+    if (price_ratio and price_ratio > 3 and is_accessory(ours_title, category)
+            and not any(t in ACCESSORY_WORDS for t in norm_tokens(cand_name))):
+        return 0.0, "the device itself (ours is an accessory for it)", True
     # storage must agree when both sides state it
     so, sc = storage_of(ours_title), storage_of(cand_name)
     if so and sc and so != sc:
-        return 0.0
+        return 0.0, f"different memory ({sc[0]}/{sc[1]}GB vs our {so[0]}/{so[1]}GB)", True
     # accessory listings (straps, cases, chargers...) are not the product
-    if any(t in ACCESSORY_WORDS and t not in o_tok for t in c_tok):
-        return 0.0
+    c_main = set(norm_tokens(_main_part(cand_name)))   # "TV with wall mount stand": the stand is an extra
+    acc = [t for t in c_tok if t in ACCESSORY_WORDS and t not in o_tok and t in c_main]
+    if acc:
+        return 0.0, f"an accessory ({acc[0]})", True
+    # "Case For Redmi Note 17 ..." / "Glass for iPhone 16": made FOR our product, so not our product
+    if not is_accessory(ours_title, category) and re.search(
+            r"\bfor\s+(?:the\s+)?(?:" + "|".join(re.escape(n) for n in (brand_names(ours_brand, learned=False)
+                                                                        | {o_tok[0]}) if n) + r")\b",
+            str(cand_name).lower()):
+        return 0.0, "an accessory made for it", True
+    # model series letters in front of the same number must agree: Baltra "BTS 700" is not "BTD 700"
+    for letters, num in re.findall(r"\b([A-Za-z]{2,4})[\s-]?(\d{2,5})\b", str(ours_title)):
+        lw = letters.lower()
+        if lw in _SERIES_SKIP or lw in brand_names(ours_brand) or lw in VARIANT_WORDS:
+            continue
+        theirs = {a.lower() for a in re.findall(rf"\b([A-Za-z]{{2,4}})[\s-]?{num}\b", str(cand_name))}
+        theirs -= _SERIES_SKIP | brand_names(ours_brand)
+        if theirs and lw not in theirs:
+            return 0.0, f"different model ({sorted(theirs)[0].upper()} {num} vs our {letters.upper()} {num})", True
     # variant words (pro/plus/lite/5g...) must agree exactly
     # (4G/5G only counts when both titles say it: shops often leave it out)
     o_var = {t for t in o_tok if t in VARIANT_WORDS}
@@ -239,22 +441,20 @@ def match_score(ours_title, ours_brand, cand_name):
     if not (o_var & NETWORK_WORDS and c_var & NETWORK_WORDS):
         o_var, c_var = o_var - NETWORK_WORDS, c_var - NETWORK_WORDS
     if o_var != c_var:
-        return 0.0
+        diff = sorted((o_var - c_var) | (c_var - o_var))
+        return 0.0, "different variant (" + ", ".join(x.upper() if len(x) <= 2 else x.title() for x in diff) + ")", True
     # every token containing a digit (model code) in our title must appear in theirs
-    o_codes = [t for t in o_tok if any(ch.isdigit() for ch in t) and t not in NETWORK_WORDS]
+    o_codes = [t for t in o_tok if any(ch.isdigit() for ch in t) and t not in NETWORK_WORDS
+               and not SIZE_RE.fullmatch(t)]
+    # sizes (watch 40mm vs 44mm, TV 43 vs 55 inch) must agree when both state them
+    o_sz, c_sz = sizes_of(ours_title), sizes_of(cand_name)
+    if o_sz and c_sz and not (o_sz & c_sz):
+        return 0.0, f"different size ({', '.join(sorted(c_sz))} vs our {', '.join(sorted(o_sz))})", True
     c_set = set(c_tok)
     c_comp = _compact(strip_spec(cand_name))
-    if any(not has_code(t, c_set, c_comp) for t in o_codes):
-        return 0.0
-    # and the reverse: a letter+digit model code in THEIR model name that is nowhere in our title means another
-    # model ("Lenovo LOQ 15IRX9" vs our vague "Lenovo LOQ Gaming Laptop"). Sizes like 4k / 44mm / 120hz don't count.
-    o_full, o_words = _compact(ours_title), set(norm_tokens(ours_title)) | set(o_tok)
-    for t in c_tok:
-        if (re.fullmatch(r"[a-z]+\d+[a-z0-9]*|\d+[a-z]+[a-z0-9]*", t) and t not in NETWORK_WORDS
-                and not re.fullmatch(r"\d+(k|mm|cm|inch|in|hz|w|mah|ah|gb|tb|st|nd|rd|th|p|mp|x|db|h|hr|hrs|m|v|kg|l|ltr|"
-                                     r"g|ml|fps|bit|nits|gen)", t)
-                and not has_code(t, o_words, o_full)):
-            return 0.0
+    missing = [t for t in o_codes if not has_code(t, c_set, c_comp)]
+    if missing:
+        return 0.0, f"different model ({missing[0].upper()} not in their name)", True
     # CPU / RAM / SSD must agree when the candidate states them (laptops, PCs)
     o_cpu, o_mem = spec_keys(ours_title)
     c_cpu, c_mem = spec_keys(cand_name)
@@ -263,11 +463,38 @@ def match_score(ours_title, ours_brand, cand_name):
             mem |= {f"{sto[0]}gb", f"{sto[1]}gb" if sto[1] < 1024 else f"{sto[1] // 1024}tb"}
     compact = re.sub(r"[^a-z0-9]", "", str(cand_name).lower())
     if o_cpu and any(k not in compact for k in o_cpu):
-        return 0.0
+        return 0.0, "different processor", True
     if o_mem and c_mem and not o_mem <= c_mem:
-        return 0.0
-    o_core = [t for t in o_tok if t not in NETWORK_WORDS] or o_tok
-    return sum(1 for t in o_core if t in c_set or has_code(t, c_set, c_comp)) / len(o_core)
+        return 0.0, "different RAM/storage", True
+    # a model NUMBER in their model name that is nowhere in our title: another model ("Note 30" vs our "Note Edge")
+    o_full_words = set(norm_tokens(ours_title))
+    for t in c_tok:
+        if (t.isdigit() and not re.fullmatch(r"20\d\d|19\d\d", t) and t not in o_full_words
+                and t not in _compact(ours_title) and o_codes == [] and len(o_tok) >= 2):
+            return 0.0, f"their name has model number {t}, ours doesn't", True
+    o_core = [t for t in o_tok if t not in NETWORK_WORDS and not SIZE_RE.fullmatch(t)] or o_tok
+    c_full = set(norm_tokens(cand_name)) | c_set     # words after a "|" in their title count too
+    c_comp_full = _compact(cand_name)
+    score = sum(1 for t in o_core
+                if t in c_full or has_code(t, c_full, c_comp) or has_code(t, c_full, c_comp_full)) / len(o_core)
+    # a letter+digit model code in THEIR model name that is nowhere in our title: maybe another model, maybe our
+    # title is just vague ("Lenovo LOQ 15IRX9" vs our "Lenovo LOQ Gaming Laptop"). Sizes like 4k / 44mm don't count.
+    o_full, o_words = _compact(ours_title), set(norm_tokens(ours_title)) | set(o_tok)
+    for t in c_tok:
+        if (re.fullmatch(r"[a-z]+\d+[a-z0-9]*|\d+[a-z]+[a-z0-9]*", t) and t not in NETWORK_WORDS
+                and not re.fullmatch(r"\d+(k|mm|cm|inch|in|hz|w|mah|ah|gb|tb|st|nd|rd|th|p|mp|x|db|h|hr|hrs|m|v|kg|l|ltr|"
+                                     r"g|ml|fps|bit|nits|gen)", t)
+                and not has_code(t, o_words, o_full)):
+            return 0.0, f"their name has model code {t.upper()}, ours doesn't", False
+    if score < MIN_SCORE:
+        return score, f"names only partly match ({score:.0%} of our words)", False
+    return score, None, False
+
+
+def match_score(ours_title, ours_brand, cand_name):
+    """0..1 score, or 0 if the candidate is not a sure match."""
+    sc, reason, _ = match_explain(ours_title, ours_brand, cand_name)
+    return sc if reason is None else 0.0
 
 
 def best_match(ours_title, ours_brand, candidates):
@@ -282,15 +509,90 @@ def best_match(ours_title, ours_brand, candidates):
     return best[1] if best else None
 
 
-def pick_match(ours_title, ours_brand, candidates, our_price):
-    """(best plausible match or None, up to 2 same-name listings rejected only because of their price)."""
-    ok, rejected = [], []
+AUTO_MIN_RATIO, AUTO_MAX_RATIO = 0.6, 1.6   # checklist: a believable price is 40% cheaper to 60% dearer
+AUTO_MIN_WORDS = 0.6                        # checklist: most of our words appear in their title
+
+
+def pick_match(ours_title, ours_brand, candidates, our_price, category=""):
+    """(best plausible match or None, up to 2 same-name listings rejected only because of their price).
+
+    Sure match: every rule passes, including the model code. Failing that, the CHECKLIST may still accept a
+    listing ("auto-matched", marked how="auto") when: brand, specs and size agree (no hard difference), it is the
+    same kind of item (phone/phone, heater/heater), most of our words appear, and the price is believable."""
+    ok, rejected, autos = [], [], []
+    ok_kinds = our_kinds(ours_title, category)
+    generic_brand = _compact(ours_brand) in {_compact(g) for g in GENERIC_BRANDS}
     for c in candidates:
-        if match_score(ours_title, ours_brand, c.name) < MIN_SCORE:
-            continue
         ratio = c.price / our_price if our_price else 1.0
-        (ok if HARD_MIN_RATIO <= ratio <= HARD_MAX_RATIO else rejected).append(c)
-    return best_match(ours_title, ours_brand, ok), [asdict(c) for c in rejected[:2]]
+        sc, reason, hard = match_explain(ours_title, ours_brand, c.name, c.brand, category, ratio, c.category)
+        if reason is None and sc >= MIN_SCORE:
+            (ok if HARD_MIN_RATIO <= ratio <= HARD_MAX_RATIO else rejected).append(c)
+            continue
+        if hard or reason is None or generic_brand or not ok_kinds:
+            continue
+        soft_ok = (reason.startswith("their name has model code")
+                   or (reason.startswith("names only partly match") and sc >= AUTO_MIN_WORDS))
+        if (soft_ok and AUTO_MIN_RATIO <= ratio <= AUTO_MAX_RATIO
+                and listing_kind(c.name, c.category) in ok_kinds):
+            autos.append((_similarity(ours_title, c.name), sc, c, reason))
+    if ok:
+        best = max(ok, key=lambda c: (match_explain(ours_title, ours_brand, c.name, c.brand, category,
+                                                    None, c.category)[0], -c.price))
+        return best, [asdict(c) for c in rejected[:2]]
+    if autos:
+        sim, sc, c, reason = max(autos, key=lambda a: (a[0], a[1], -a[2].price))
+        c = Candidate(**{**asdict(c), "how": "auto",
+                         "note": f"auto-matched: same brand, same kind of item, believable price; {reason}"})
+        return c, [asdict(x) for x in rejected[:2]]
+    return None, [asdict(c) for c in rejected[:2]]
+
+
+def _similarity(a, b):
+    """0..1 how alike two product names are (word order ignored)."""
+    from difflib import SequenceMatcher
+    ta, tb = norm_tokens(strip_spec(a)), norm_tokens(strip_spec(b))
+    if not ta or not tb:
+        return 0.0
+    common = set(ta) & set(tb)
+    cover = len(common) / max(1, min(len(set(ta)), len(set(tb))))
+    seq = SequenceMatcher(None, " ".join(sorted(ta)), " ".join(sorted(tb))).ratio()
+    return 0.6 * cover + 0.4 * seq
+
+
+def possible_matches(ours_title, ours_brand, candidates, our_price, limit=2, category=""):
+    """Listings that MAY be the same product but did not pass every rule: shown under 'Possible matches' with
+    the reason, never used as a price. Hard differences (other brand, other storage, accessory, Pro vs non-Pro,
+    other processor) are never offered."""
+    out = []
+    for c in candidates:
+        ratio = c.price / our_price if our_price else 1.0
+        sc, reason, hard = match_explain(ours_title, ours_brand, c.name, c.brand, category, ratio, c.category)
+        if hard:
+            continue
+        if reason is None:   # a clean match that failed only on price
+            if not 0.2 <= ratio <= 5:
+                continue      # Rs 939 is never a Rs 79,999 phone
+            reason = f"price far from ours ({ratio:.0%} of our price)"
+        if reason.startswith("names only partly match") and sc < 0.6:
+            continue
+        if not is_accessory(ours_title, category) and any(
+                t in ACCESSORY_WORDS for t in norm_tokens(c.name) if t not in norm_tokens(ours_title)):
+            continue          # somewhere in their full title it says case/cover/charger...
+        sim = _similarity(ours_title, c.name)
+        if sim < 0.55:
+            continue
+        d = asdict(c)
+        d.update(reason=reason, similarity=round(sim, 2))
+        out.append(d)
+    out.sort(key=lambda d: -d["similarity"])
+    seen, uniq = set(), []
+    for d in out:   # one per listing page, and no copies of the same listing
+        key = (_compact(d["name"]), d["price"])
+        if d["url"] in seen or key in seen:
+            continue
+        seen.update({d["url"], key})
+        uniq.append(d)
+    return uniq[:limit]
 
 
 # --------------------------------------------------------------------------- site adapters
@@ -338,7 +640,7 @@ def get_or_raise(url, session, site, tries=3):
         else:
             if r.status_code in (403, 429):
                 raise SiteError(f"{site} refused this address (HTTP {r.status_code}): too many requests", "blocked")
-            if r.status_code == 404:
+            if r.status_code in (404, 410):
                 return r
             if r.status_code == 200:
                 return r
@@ -381,8 +683,13 @@ def search_daraz(query, session, debug=False):
             orig = parse_price(it.get("originalPrice") or it.get("originalPriceShow"))
             seller = it.get("sellerName") or None
             stock = it.get("inStock")
+            img = it.get("image") or None
+            if img and img.startswith("//"):
+                img = "https:" + img
+            cats = it.get("categories") or []
             out.append(Candidate(it.get("name", ""), price, url, orig if orig and orig > price else None,
-                                 seller, None if stock is None else bool(stock)))
+                                 seller, None if stock is None else bool(stock), img,
+                                 it.get("brandName") or None, f"daraz:{cats[-1]}" if cats else None))
     if items and not out:
         raise SiteError("Daraz listed products but no prices could be read. The Daraz scraper needs updating", "changed")
     if debug:
@@ -495,6 +802,15 @@ def _ld_nodes(html):
     return nodes
 
 
+def _ld_image(n):
+    img = n.get("image")
+    if isinstance(img, list):
+        img = img[0] if img else None
+    if isinstance(img, dict):
+        img = img.get("url") or img.get("contentUrl")
+    return str(img) if img else None
+
+
 def _types(n):
     t = n.get("@type")
     return t if isinstance(t, list) else [t]
@@ -503,13 +819,22 @@ def _types(n):
 def products_from_ldjson(html, page_url, add_brand=False):
     """Candidates (variant-level when available) from a product page's JSON-LD."""
     nodes = _ld_nodes(html)
-    variants, groups, brand = [], [], ""
+    variants, groups, brand, page_img, cat = [], [], "", None, None
     for n in nodes:
         t = _types(n)
+        if "BreadcrumbList" in t and not cat:
+            crumbs = [str(e.get("name") or (e.get("item") or {}).get("name") or "") for e in n.get("itemListElement") or []
+                      if isinstance(e, dict)]
+            if len(crumbs) >= 3:
+                cat = crumbs[1]
+        if "Product" in t and isinstance(n.get("category"), str) and n.get("category"):
+            cat = n["category"]
+        page_img = page_img or ((_ld_image(n)) if ("Product" in t or "ProductGroup" in t) else None)
         if "Product" in t and n.get("offers") is not None and n.get("name"):
             price, stock = _offer_info(n["offers"])
             if price:
-                variants.append(Candidate(str(n["name"]), price, str(n.get("url") or page_url), in_stock=stock))
+                variants.append(Candidate(str(n["name"]), price, str(n.get("url") or page_url), in_stock=stock,
+                                          image=_ld_image(n)))
             b = n.get("brand")
             brand = brand or (b.get("name") if isinstance(b, dict) else (b if isinstance(b, str) else ""))
         elif "ProductGroup" in t and n.get("name"):
@@ -523,7 +848,8 @@ def products_from_ldjson(html, page_url, add_brand=False):
         nm = nm.strip()
         if add_brand and brand and brand.lower() not in nm.lower():
             nm = f"{brand} {nm}"
-        out.append(Candidate(nm, v.price, v.url or page_url, in_stock=v.in_stock))
+        out.append(Candidate(nm, v.price, v.url or page_url, in_stock=v.in_stock, image=v.image or page_img,
+                             category=cat))
     return out
 
 
@@ -574,10 +900,11 @@ def products_from_gbn(html, page_url):
         variants = _json_array_at(flight, vpos + len('"variants":'))
     except ValueError:
         return ld
-    base = ""
+    base, img = "", None
     for n in _ld_nodes(html):
         if "Product" in _types(n) and n.get("name"):
             base = str(n["name"])
+            img = _ld_image(n)
             b = n.get("brand")
             b = b.get("name") if isinstance(b, dict) else (b or "")
             if b and b.lower() not in base.lower():
@@ -603,13 +930,33 @@ def products_from_gbn(html, page_url):
             continue
         seen.add(key)
         out.append(Candidate(name, selling, page_url, original if original and original > selling else None,
-                             None, None if stock is None else bool(stock and stock > 0)))
+                             None, None if stock is None else bool(stock and stock > 0), img,
+                             category=(ld[0].category if ld else None)))
     return out or ld
 
 
 # ---- sitemap shops (Hukut, GBN Store): sitemap -> likely product pages -> prices from each page
 SLUG_NOISE = {"price", "in", "nepal", "product"}
 NETWORK_WORDS = {"4g", "5g"}
+SIZE_RE = re.compile(r"\d+(?:\.\d+)?(?:mm|inch|in|cm)")   # watch case / screen sizes
+
+
+def sizes_of(name):
+    s = re.sub(r"(\d+(?:\.\d+)?)\s*(mm|inch|in|cm|\"|″)(?![a-z])", lambda m: m.group(1) + ("inch" if m.group(2) in ('"', "″", "in") else m.group(2)),
+               str(name).lower())
+    return {t for t in re.findall(r"\d+(?:\.\d+)?(?:mm|inch|cm)", s)}
+
+
+def _moved_hint(html, old_url):
+    """If a 'gone' page says the shop moved, name the new address it mentions."""
+    text = re.sub(r"<[^>]+>", " ", html or "")
+    if not re.search(r"moved|new (?:web)?site|new address|new home|relocat", text, re.I):
+        return ""
+    old_host = re.sub(r"^https?://(www\.)?", "", old_url).split("/")[0]
+    hosts = [h for h in re.findall(r"\b((?:[a-z0-9-]+\.)+(?:com|store|np|shop|net|org|co)(?:\.np)?)\b", text, re.I)
+             if old_host not in h.lower() and h.lower() not in old_host]
+    return (f"The site says it has moved (new address mentioned: {hosts[0]}). " if hosts
+            else "The site says it has moved. ")
 
 
 class SitemapShop:
@@ -642,7 +989,8 @@ class SitemapShop:
             r = get_or_raise(self.sitemap, session, self.name)
             if r.status_code != 200:
                 raise SiteError(f"{self.name}'s product list (sitemap) is gone (HTTP {r.status_code}). "
-                                f"The {self.name} scraper needs updating", "changed")
+                                + _moved_hint(r.text, self.sitemap) + f"The {self.name} scraper needs updating",
+                                "changed")
             urls = re.findall(r"<loc>\s*(.*?)\s*</loc>", r.text)
             if not urls:
                 raise SiteError(f"{self.name}'s product list (sitemap) is empty or has a new format. "
@@ -659,22 +1007,25 @@ class SitemapShop:
             self.urls.append((u, toks))
         return self.urls
 
-    def candidate_pages(self, query, session):
+    def candidate_pages(self, query, session, brand=None):
         urls = self.load_urls(session)
         q = model_tokens(query)
         if not q:
             return []
+        names = brand_names(brand) if brand and _compact(brand) not in GENERIC_BRANDS else set()
         brand = q[0]
-        must = [t for t in q if any(ch.isdigit() for ch in t) and t not in NETWORK_WORDS]
+        must = [t for t in q if any(ch.isdigit() for ch in t) and t not in NETWORK_WORDS and not SIZE_RE.fullmatch(t)]
         rest = [t for t in q[1:] if t not in must]
         scored = []
         for u, toks in urls:
             ts = set(toks)
             if any(m not in ts and not has_code(m, ts, "".join(toks)) for m in must):
                 continue
-            if self.need_brand and brand not in ts:
+            joined = "".join(toks)
+            name_hit = any(n in ts or (len(n) >= 4 and n in joined) for n in names)
+            if self.need_brand and not (name_hit if names else brand in ts):
                 continue
-            if not self.need_brand and brand not in ts and not (rest and rest[0] in ts) and not must:
+            if not self.need_brand and not name_hit and brand not in ts and not (rest and rest[0] in ts) and not must:
                 continue
             hit = sum(1 for t in q if t in ts)
             if hit == 0:
@@ -693,8 +1044,8 @@ class SitemapShop:
             time.sleep(self.page_pause)
         return self.pages[url]
 
-    def search(self, query, session, debug=False):
-        pages = self.candidate_pages(query, session)
+    def search(self, query, session, debug=False, brand=None):
+        pages = self.candidate_pages(query, session, brand)
         out = []
         for u in pages:
             out.extend(self.read_page(u, session))
@@ -705,7 +1056,7 @@ class SitemapShop:
 
 HUKUT = SitemapShop("Hukut", "https://hukut.com/sitemaps/sitemap/products.xml", products_from_ldjson,
                     "hukut_sitemap.json")
-GBN = SitemapShop("GBN Store", "https://gbnstore.com/sitemaps/products.xml", products_from_gbn,
+GBN = SitemapShop("GBN Store", "https://gbn.store/sitemaps/products.xml", products_from_gbn,
                   "gbn_sitemap.json", need_brand_in_slug=False)
 SHOPS = {"Hukut": HUKUT, "GBN Store": GBN}
 
@@ -714,11 +1065,37 @@ def search_hukut(query, session, debug=False):
     return HUKUT.search(query, session, debug)
 
 
-def search_site(site, query, session, debug=False):
+def short_query(query, brand=""):
+    """A second, shorter search for when the full title finds nothing: brand + model code(s),
+    e.g. 'TCL 75 Inch QLED 4K Powered by Google TV 75P7K' -> 'TCL 75P7K', 'oraimo Watch Lumos N OSW-808N' -> 'oraimo OSW-808N'."""
+    raw = [t.strip("()[],|") for t in str(query).split()]
+    codes = [t for t in raw if re.search(r"[A-Za-z]", t) and re.search(r"\d", t)
+             and not re.fullmatch(r"\d+(k|hz|w|mah|gb|tb|mm|cm|inch|in|l|ltr|g|kg|v|mp|p|x)", t.lower())
+             and t.lower() not in NETWORK_WORDS and not storage_of(t)]
+    toks = model_tokens(query)
+    b = str(brand or "").strip()
+    if not b or _compact(b) in GENERIC_BRANDS:
+        b = toks[0] if toks else ""
+    if codes:
+        words = codes[:2]
+    else:
+        words = [t for t in toks if _compact(t) != _compact(b) and not re.fullmatch(r"\d+[a-z]*", t)
+                 and t not in {"inch", "smart", "tv", "new", "with", "for"}][:3]
+    q = " ".join([b] + words).strip()
+    return q if q and _compact(q) != _compact(query) and len(q.split()) >= 2 else None
+
+
+def search_site(site, query, session, debug=False, brand=None):
     if site == "Daraz":
-        return search_daraz(query, session, debug)
+        out = search_daraz(query, session, debug)
+        if not out:   # nothing at all for the full title: try once with brand + model code
+            alt = short_query(query, brand)
+            if alt:
+                time.sleep(SITE_PACE.get("Daraz", 6.0))
+                out = search_daraz(alt, session, debug)
+        return out
     if site in SHOPS:
-        return SHOPS[site].search(query, session, debug)
+        return SHOPS[site].search(query, session, debug, brand=brand)
     return search_generic(site, query, session, debug)
 
 
@@ -768,7 +1145,8 @@ def apply_validity(rows, min_pct=50.0, max_pct=200.0, overrides=None):
             elif ov == "bad":
                 bad = True
             if bad:
-                ignored.append({"site": s, "price": m["price"]})
+                ignored.append({"site": s, "price": m["price"], "name": m.get("name") or "", "url": m.get("url") or "",
+                                "ratio": round(ratio)})
             else:
                 keep[s] = m
         out.append({**r, "matches": keep, "ignored": ignored})
@@ -779,7 +1157,10 @@ def write_report(rows, out_path, threshold_pct, sites, info=None, health=None, p
     """Matched products -> 'Comparison' (green/red via formulas). No match anywhere -> 'Not found'.
     Optional sheets: 'Health' (scraper checks after the run) and 'Our listing problems'."""
     matched = [r for r in rows if r["matches"]]
-    notfound = [r for r in rows if not r["matches"]]
+    # same split as the dashboard: a close listing, or a match set aside for its price, is a possible match
+    has_poss = lambda r: any(v for v in (r.get("possible") or {}).values()) or bool(r.get("ignored"))
+    possible = [r for r in rows if not r["matches"] and has_poss(r)]
+    notfound = [r for r in rows if not r["matches"] and not has_poss(r)]
     white = Font(bold=True, color="FFFFFF")
 
     wb = Workbook()
@@ -825,6 +1206,10 @@ def write_report(rows, out_path, threshold_pct, sites, info=None, health=None, p
                 line.append(m.get("seller") if m else None)
             if m and m.get("in_stock") is False:
                 notes.append(f"{s}: out of stock")
+            if m and m.get("how") == "approved":
+                notes.append(f"{s}: confirmed by staff")
+            elif m and m.get("how") == "auto":
+                notes.append(f"{s}: auto-matched (checklist)")
         for g in r.get("ignored") or []:
             notes.append(f"Ignored {g['site']} Rs {g['price']:,.0f} (too far from our price)")
         for s, why in (r.get("errors") or {}).items():
@@ -876,16 +1261,37 @@ def write_report(rows, out_path, threshold_pct, sites, info=None, health=None, p
         nf.column_dimensions[c].width = w
     nf.freeze_panes = "C2"
 
+    if possible:
+        pm = wb.create_sheet("Possible matches")
+        pm.append(["ID", "Title", "Our Price (Rs)", "Site", "Their listing", "Their Price (Rs)", "Why not sure",
+                   "Their link", "Our link"])
+        for c in pm[1]:
+            c.font, c.fill = white, HEAD
+        for r in possible:
+            items = [(site, x["name"], x["price"], x["reason"], x["url"])
+                     for site, lst in (r.get("possible") or {}).items() for x in lst or []]
+            items += [(g["site"], g.get("name") or "(matched listing)", g["price"],
+                       f"same product, but the price looks wrong ({g.get('ratio', 0)}% of ours)", g.get("url") or "")
+                      for g in r.get("ignored") or []]
+            for site, name, price, why, url in items:
+                    pm.append([r["ID"], r["Title"], r["Price"], site, name, price, why, url, r.get("Link") or ""])
+                    for col in (3, 6):
+                        pm.cell(row=pm.max_row, column=col).number_format = "#,##0"
+        for c, w in {"A": 8, "B": 44, "C": 14, "D": 11, "E": 50, "F": 14, "G": 44, "H": 40, "I": 40}.items():
+            pm.column_dimensions[c].width = w
+        pm.freeze_panes = "C2"
+
     sm = wb.create_sheet("Summary", 1)
     sm.append(["Status", "Products"])
     for c in sm[1]:
         c.font = Font(bold=True)
     for k in ["Cheaper", "Same", "Slightly pricier", "Much pricier"]:
         sm.append([k, f'=COUNTIF(Comparison!${stat_c}$2:${stat_c}${last},"{k}")'])
+    sm.append(["Possible matches (check by eye)", len(possible)])
     sm.append(["Not found anywhere", len(notfound)])
-    sm.append(["Total", "=SUM(B2:B6)"])
-    sm["A7"].font = sm["B7"].font = Font(bold=True)
-    sm.column_dimensions["A"].width = 22
+    sm.append(["Total", "=SUM(B2:B7)"])
+    sm["A8"].font = sm["B8"].font = Font(bold=True)
+    sm.column_dimensions["A"].width = 32
 
     if health:
         hs = wb.create_sheet("Health")
@@ -953,6 +1359,38 @@ MAX_FAILS = 5                         # network failures in a row before a coold
 MAX_CHANGED = 5                       # "site changed" errors in a row before giving up on the site
 
 
+def norm_url(u):
+    """One key per listing: Daraz item number, or the page address without tracking bits."""
+    u = str(u or "").strip()
+    m = re.search(r"-i(\d+)(?:-s\d+)?\.html", u)
+    if m and "daraz" in u:
+        return f"daraz:{m.group(1)}"
+    return re.sub(r"[?#].*$", "", u).rstrip("/").lower().replace("://www.", "://")
+
+
+def choose_variant(title, brand, cands, our_price, category=""):
+    """For a page staff confirmed: the variant that fits our product best (same storage when stated)."""
+    def rank(c):
+        ratio = c.price / our_price if our_price else 1.0
+        sc, reason, hard = match_explain(title, brand, c.name, c.brand, category, ratio, c.category)
+        return (not hard, reason is None, sc, _similarity(title, c.name))
+    return max(cands, key=rank) if cands else None
+
+
+def _load_daraz_kinds():
+    try:
+        DARAZ_KINDS.update(json.loads((Path(CACHE_DIR) / "daraz_kinds.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+
+
+def _save_daraz_kinds():
+    try:
+        (Path(CACHE_DIR) / "daraz_kinds.json").write_text(json.dumps(DARAZ_KINDS, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _row_skeleton(p):
     link = p.get("Link")
     return {"ID": int(p["ID"]) if str(p["ID"]).isdigit() else str(p["ID"]),
@@ -961,17 +1399,19 @@ def _row_skeleton(p):
             "Price": float(p["Price"]), "Link": "" if link is None or pd.isna(link) else str(link),
             "Original": (float(p["Original Price"]) if "Original Price" in p and not pd.isna(p["Original Price"])
                          and p["Original Price"] else None),
-            "matches": {}, "errors": {}, "rejected": {}}
+            "Image": (str(p["Image"]) if "Image" in p and isinstance(p["Image"], str) and p["Image"] else None),
+            "matches": {}, "errors": {}, "rejected": {}, "possible": {}}
 
 
 def _hit_to_match(hit):
     return {"price": hit["price"], "original": hit.get("original"), "url": hit["url"],
-            "seller": hit.get("seller"), "in_stock": hit.get("in_stock"), "name": hit.get("name")}
+            "seller": hit.get("seller"), "in_stock": hit.get("in_stock"), "name": hit.get("name"),
+            "image": hit.get("image"), "how": hit.get("how"), "note": hit.get("note")}
 
 
 def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours=12.0, force=False,
               on_row=None, stop=None, demo=False, debug=False, on_update=None, on_status=None,
-              control=None, site_pace=None, cooldown_minutes=None, stats=None):
+              control=None, site_pace=None, cooldown_minutes=None, stats=None, decisions=None):
     """Check every product in df on every site. Returns the list of result rows.
 
     Each site runs in its own worker thread at its own pace, so a slow or blocked site never holds up
@@ -989,6 +1429,10 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
     pace = dict(SITE_PACE, **(site_pace or {}))
     cool_s = 60.0 * (COOLDOWN_MINUTES if cooldown_minutes is None else cooldown_minutes)
     stats = stats if stats is not None else {}
+    decisions = decisions or {}
+    approved = decisions.get("approved") or {}     # "ID|Site" -> {url, name, price, at}
+    rejected = decisions.get("rejected") or {}     # "ID|Site" -> [{url, name, ...}]
+    _load_daraz_kinds()
     for shop in SHOPS.values():
         shop.reset()   # never reuse page prices from an earlier run (sitemaps stay cached 24h on disk)
     cache_path = Path(cache_path)
@@ -998,6 +1442,8 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
             cache = json.loads(cache_path.read_text())
         except ValueError:
             cache = {}
+        # results saved before GBN Store moved to gbn.store point at the dead address: check them again
+        cache = {k: v for k, v in cache.items() if "gbnstore.com" not in json.dumps(v)}
     lock = threading.Lock()
     products = [p for _, p in df.iterrows()]
     total = len(products)
@@ -1026,6 +1472,8 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
                     r["matches"][site] = _hit_to_match(value["hit"])
                 if value.get("rejected"):
                     r["rejected"][site] = value["rejected"]
+                if value.get("possible") and not value.get("hit"):
+                    r.setdefault("possible", {})[site] = value["possible"]
             elif kind in ("error", "deferred"):
                 r["errors"][site] = value
             answers[i][site] = kind
@@ -1050,6 +1498,19 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
             pid = str(p["ID"])
             key = f"{pid}|{site}"
             entry = cache.get(key)
+            gone = {norm_url(x.get("url")) for x in rejected.get(key, [])}
+            if isinstance(entry, dict):
+                # a staff decision made after this was saved makes the saved answer out of date
+                hit, appr = entry.get("hit"), approved.get(key)
+                if appr:
+                    fresh_ok = bool(hit) and hit.get("how") == "approved" and norm_url(hit.get("url")) == norm_url(appr["url"])
+                else:
+                    fresh_ok = not (hit and (hit.get("how") == "approved" or norm_url(hit.get("url")) in gone))
+                if not fresh_ok:
+                    entry = None
+                else:
+                    entry = {**entry, "possible": [x for x in entry.get("possible") or []
+                                                   if norm_url(x.get("url")) not in gone]}
             if (not force and isinstance(entry, dict) and "t" in entry
                     and time.time() - entry["t"] < max_age * 3600):
                 st["cached"] += 1
@@ -1062,8 +1523,18 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
             if time.time() < cool_until:
                 record(i, site, "deferred", f"waiting: {site} is cooling down, will retry later in this run")
                 return "deferred"
+            appr = approved.get(key)
+            cat = p["Category"] if "Category" in p else ""
+            chosen, appr_note = None, None
             try:
-                cands = search_site(site, strip_spec(p["Title"]), session, debug)
+                cands = []
+                if appr and site in SHOPS:     # staff confirmed this page: read it directly
+                    page = SHOPS[site].read_page(appr["url"], session)
+                    chosen = choose_variant(p["Title"], p["Brand"], page, float(p["Price"]), cat)
+                    if not chosen:
+                        appr_note = "the confirmed page is gone from the site; showing a fresh search instead"
+                if chosen is None:
+                    cands = search_site(site, strip_spec(p["Title"]), session, debug, brand=p["Brand"])
             except Exception as e:  # noqa: BLE001  one failing product must not stop the run
                 kind = e.kind if isinstance(e, SiteError) else "changed"
                 reason = (str(e) if isinstance(e, SiteError) else f"unexpected {type(e).__name__}: {e}")[:220]
@@ -1095,10 +1566,30 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
                 return "error"
             fails = changed = 0
             st["searches"] += 1
-            st["empty"] += not cands
-            m, rej = pick_match(p["Title"], p["Brand"], cands, float(p["Price"]))
+            st["empty"] += not (cands or chosen)
+            cands = [c for c in cands if norm_url(c.url) not in gone]   # "Not the same" / "Not accurate"
+            if chosen is None and appr:
+                same = [c for c in cands if norm_url(c.url) == norm_url(appr["url"])]
+                if same:
+                    chosen = choose_variant(p["Title"], p["Brand"], same, float(p["Price"]), cat)
+                elif site not in SHOPS and appr.get("price"):
+                    chosen = Candidate(appr.get("name") or "", float(appr["price"]), appr["url"], image=appr.get("image"),
+                                       note=f"price as confirmed on {appr.get('at', '')[:10]}; this listing was not in "
+                                            f"today's {site} results")
+            if chosen is not None:
+                m = Candidate(**{**asdict(chosen), "how": "approved",
+                                 "note": chosen.note or appr_note or "confirmed by staff"})
+                rej, poss = [], []
+            else:
+                m, rej = pick_match(p["Title"], p["Brand"], cands, float(p["Price"]), cat)
+                poss = [] if m else possible_matches(p["Title"], p["Brand"], cands, float(p["Price"]), category=cat)
             st["matched"] += bool(m)
-            entry = {"t": time.time(), "hit": asdict(m) if m else None, "rejected": rej}
+            if (m and m.how is None and site == "Daraz" and m.category and m.category.startswith("daraz:")
+                    and len(our_kinds(p["Title"], cat)) == 1):
+                with lock:   # learn what this Daraz category number means
+                    DARAZ_KINDS.setdefault(m.category[6:], our_kind(p["Title"], cat))
+            st["possible"] = st.get("possible", 0) + bool(poss)
+            entry = {"t": time.time(), "hit": asdict(m) if m else None, "rejected": rej, "possible": poss}
             with lock:
                 cache[key] = entry
             record(i, site, "entry", entry)
@@ -1190,6 +1681,7 @@ def run_check(df, sites, delay=1.0, cache_path="price_cache.json", max_age_hours
         time.sleep(0.2)
     with lock:
         cache_path.write_text(json.dumps(cache))
+    _save_daraz_kinds()
     return rows[:nxt]
 
 
